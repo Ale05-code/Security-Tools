@@ -3,10 +3,13 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { tipoSupportato } from './controllo';
 
 // Librerie compresse: si saltano come fa la pipeline (azure-pipelines.yml)
 const COMPRESSI = /\.(min|bundle)\.js$/i;
+
+// File che non sono testo: immagini, font, documenti, archivi, programmi. Non c'e' niente da leggere
+const NON_TESTO = new RegExp('\\.(png|jpe?g|gif|bmp|ico|webp|tiff?|psd|mp[34]|wav|avi|mov|webm|woff2?|ttf|otf|eot|'
+  + 'pdf|docx?|xlsx?|pptx?|zip|7z|rar|gz|tar|vsix|nupkg|jar|dll|exe|pdb|so|dylib|bin|class|pyc|mdf|ldf|bak|cache|suo)$', 'i');
 
 
 // CARTELLE IGNORATE: true se il file sta in una di quelle indicate nelle impostazioni, a qualsiasi livello
@@ -16,7 +19,8 @@ export function inCartellaIgnorata(uri: vscode.Uri): boolean {
   // 'lib' deve trovare '/lib/' ma non '/libri/'
   const relativo = vscode.workspace.asRelativePath(uri, false).replace(/\\/g, '/');
   const percorso = `/${path.posix.dirname(relativo)}/`.toLowerCase();
-  return cartelleIgnorate(uri).some((cartella) => percorso.includes(`/${cartella}/`));
+  // '.git' sempre: contiene file di servizio, per esempio il messaggio del commit che si sta scrivendo
+  return ['.git', ...cartelleIgnorate(uri)].some((cartella) => percorso.includes(`/${cartella}/`));
 }
 
 function cartelleIgnorate(uri: vscode.Uri): string[] {
@@ -27,7 +31,7 @@ function cartelleIgnorate(uri: vscode.Uri): string[] {
 
 // Tiene solo i file che ha senso controllare
 function daControllare(uri: vscode.Uri): boolean {
-  return uri.scheme === 'file' && tipoSupportato(uri.fsPath) && !COMPRESSI.test(uri.path) && !inCartellaIgnorata(uri);
+  return uri.scheme === 'file' && !NON_TESTO.test(uri.path) && !COMPRESSI.test(uri.path) && !inCartellaIgnorata(uri);
 }
 
 // UNA CARTELLA, con tutte le sue sottocartelle

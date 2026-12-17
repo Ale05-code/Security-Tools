@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256">
+  <title>Security Tools</title>
+  <defs><radialGradient id="ossidiana" cx="0.06" cy="-0.02" r="1.22"><stop offset="0" stop-color="#7351DA"/><stop offset="0.24" stop-color="#3C2384"/><stop offset="0.63" stop-color="#190E38"/><stop offset="1" stop-color="#0D081B"/></radialGradient></defs><path fill="url(#ossidiana)" d="M88 0H168C199 0 214 0 229 9C236.5 13.5 242.5 19.5 247 27C256 42 256 57 256 88V168C256 199 256 214 247 229C242.5 236.5 236.5 242.5 229 247C214 256 199 256 168 256H88C57 256 42 256 27 247C19.5 242.5 13.5 236.5 9 229C0 214 0 199 0 168V88C0 57 0 42 9 27C13.5 19.5 19.5 13.5 27 9C42 0 57 0 88 0Z"/>
+  <path fill="#C6B9FF" transform="translate(48 48) scale(1.6666666666666667)" d="M57 0 24 33H96C96 63 81 86 54 102V66H62L74 54H27a27 27 0 0 1 0-54ZM73 0H96L75 21H52ZM42 66V102C25.933 92.479 14.115 80.479 7.179 66Z"/>
+</svg>

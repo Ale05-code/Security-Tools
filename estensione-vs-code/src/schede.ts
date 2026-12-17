@@ -4,6 +4,8 @@
 // Quando aggiungi una regola aggiungi qui la sua scheda: se manca non si rompe niente, ma l'utente
 // vede solo il messaggio della regola. 'npm run compile' avvisa se ne manca qualcuna.
 
+import { PREFISSO_SEGRETI } from './controllo';
+
 export interface Scheda {
   titolo: string;      // nome semplice del problema
   rischio: string;     // cosa puo' succedere se non si corregge
@@ -504,3 +506,20 @@ boolean valida = pagina != null && ammesse.contains(pagina);
 response.sendRedirect(valida ? pagina : "/home");`
   }
 };
+
+// Gitleaks ha piu' di 200 regole, una per ogni tipo di chiave, ma il consiglio e' lo stesso per tutte
+const SCHEDA_SEGRETI: Scheda = {
+  titolo: 'Password o chiave scritta nel file',
+  rischio: 'Chiunque possa leggere il file può usare quella chiave: entrare in un servizio, leggere dati o far spendere soldi. Se è già in un commit, resta nella cronologia di git anche dopo averla cancellata.',
+  rimedio: 'Prima di tutto, se è già stata caricata in git, cambiala: disattiva quella vecchia e creane una nuova. Poi spostala fuori dal codice. Se il file è escluso da git e serve proprio a tenere i segreti, come .env, oppure se è un valore finto, puoi ignorare la segnalazione.',
+  sbagliato: `string chiave = "qui-la-chiave-vera";`,
+  corretto: `string chiave = Environment.GetEnvironmentVariable("CHIAVE_SERVIZIO");
+
+# se usi un file .env, escludilo da git: nel .gitignore
+.env`
+};
+
+// La scheda di una regola, oppure undefined se non c'e' (regole standard di Semgrep)
+export function schedaDi(regola: string): Scheda | undefined {
+  return SCHEDE[regola] ?? (regola.startsWith(PREFISSO_SEGRETI) ? SCHEDA_SEGRETI : undefined);
+}

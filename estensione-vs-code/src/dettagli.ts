@@ -2,7 +2,7 @@
 
 import * as vscode from 'vscode';
 import { Problema } from './controllo';
-import { SCHEDE } from './schede';
+import { schedaDi } from './schede';
 
 const GRAVITA = {
   ERROR: ['rosso', 'Da guardare subito'],
@@ -16,7 +16,7 @@ export class Dettagli {
 
   // "Come si corregge" di una segnalazione
   mostraProblema(problema: Problema): void {
-    const scheda = SCHEDE[problema.regola];
+    const scheda = schedaDi(problema.regola);
     const [colore, consiglio] = GRAVITA[problema.gravita];
     this.mostra('Come si corregge', `
       <h1>${pulisci(scheda?.titolo ?? problema.regola)}</h1>
@@ -49,31 +49,34 @@ export class Dettagli {
     return `<h2>Per approfondire (in inglese)</h2><ul>${voci.join('')}</ul>`;
   }
 
-  // La guida per chi non ha ancora Semgrep o Python, secondo il sistema del PC
+  // La guida per chi non ha ancora Semgrep, Gitleaks o Python, secondo il sistema del PC
   mostraInstallazione(): void {
     const windows = process.platform === 'win32';
     const passi = windows ? `
       <li>Installa <b>Python 3</b> da <a href="https://www.python.org/downloads/">python.org</a>.
         Nella prima schermata spunta <b>Add Python to PATH</b>.</li>
-      <li>Apri un terminale <b>nuovo</b> e installa Semgrep:<pre>pip install semgrep</pre></li>`
+      <li>Apri un terminale <b>nuovo</b> e installa Semgrep:<pre>pip install semgrep</pre></li>
+      <li>Installa Gitleaks:<pre>winget install Gitleaks.Gitleaks</pre></li>`
     : process.platform === 'darwin' ? `
       <li>Installa <b>Python 3</b> da <a href="https://www.python.org/downloads/">python.org</a>.</li>
-      <li>Apri un terminale e installa Semgrep:<pre>python3 -m pip install semgrep</pre></li>`
+      <li>Apri un terminale e installa Semgrep:<pre>python3 -m pip install semgrep</pre></li>
+      <li>Installa Gitleaks con <a href="https://brew.sh">Homebrew</a>:<pre>brew install gitleaks</pre></li>`
     : `
       <li><b>Python 3</b> di solito c'è già. Se manca, su Ubuntu e Debian:<pre>sudo apt install python3 pipx</pre></li>
-      <li>Installa Semgrep:<pre>pipx install semgrep\npipx ensurepath</pre></li>`;
+      <li>Installa Semgrep:<pre>pipx install semgrep\npipx ensurepath</pre></li>
+      <li>Installa Gitleaks. Non usare <code>apt</code>: la versione è troppo vecchia, serve almeno la 8.19.<pre>mkdir -p ~/.local/bin\ncurl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_${process.arch === 'arm64' ? 'arm64' : 'x64'}.tar.gz | tar -xz -C ~/.local/bin gitleaks</pre></li>`;
     this.mostra('Come si installa', `
       <h1>Cosa serve sul PC</h1>
-      <p>L'estensione usa due programmi gratuiti: <b>Semgrep</b>, che cerca i problemi, e <b>Python 3</b>,
-        che serve per le pagine <code>.aspx</code>.</p>
+      <p>L'estensione usa tre programmi gratuiti: <b>Semgrep</b>, che cerca le vulnerabilità, <b>Gitleaks</b>,
+        che cerca password e chiavi, e <b>Python 3</b>, che serve a Semgrep e alle pagine <code>.aspx</code>.</p>
       <ol>${passi}
-        <li>Controlla che funzionino:<pre>${windows ? 'python' : 'python3'} --version\nsemgrep --version</pre></li>
+        <li>Controlla che funzionino:<pre>${windows ? 'python' : 'python3'} --version\nsemgrep --version\ngitleaks version</pre></li>
         <li><b>Chiudi e riapri VS Code</b>, tutte le finestre.</li>
       </ol>
       <h2>Non li trova ancora?</h2>
-      <p>Scrivi il percorso completo nelle impostazioni <code>securityTools.percorsoSemgrep</code> e
-        <code>securityTools.percorsoPython</code>. Per scoprirlo, nel terminale:</p>
-      <pre>${windows ? 'where semgrep\nwhere python' : 'which semgrep\nwhich python3'}</pre>
+      <p>Scrivi il percorso completo nelle impostazioni <code>securityTools.percorsoSemgrep</code>,
+        <code>securityTools.percorsoGitleaks</code> e <code>securityTools.percorsoPython</code>. Per scoprirlo, nel terminale:</p>
+      <pre>${windows ? 'where.exe semgrep\nwhere.exe gitleaks\nwhere.exe python' : 'which semgrep\nwhich gitleaks\nwhich python3'}</pre>
       <p>Poi usa il comando <b>Security Tools: Verifica l'installazione</b>.</p>`);
   }
 

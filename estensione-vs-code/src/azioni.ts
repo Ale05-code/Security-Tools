@@ -14,7 +14,7 @@ const AZIONI: Azione[] = [
   ['Scegli quali mostrare', 'filter', 'filtra', 'Tutte, rosse e gialle, oppure solo rosse'],
   ['Cancella le segnalazioni', 'clear-all', 'cancellaSegnalazioni', 'Svuota l\'elenco e ferma i controlli in corso'],
   ['Ripristina quelle ignorate', 'eye', 'ripristinaIgnorate', 'Fa tornare le segnalazioni nascoste con "ignora"'],
-  ['Verifica l\'installazione', 'tools', 'verificaInstallazione', 'Controlla che Semgrep e Python funzionino'],
+  ['Verifica l\'installazione', 'tools', 'verificaInstallazione', 'Controlla che Semgrep, Gitleaks e Python funzionino'],
   ['Mostra il registro', 'output', 'mostraRegistro', 'Dettagli dei controlli ed errori']
 ];
 

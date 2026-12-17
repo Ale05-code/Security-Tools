@@ -6,7 +6,7 @@
 //   controllo.ts      il controllo con Semgrep          lampadina.ts      "Come si corregge" e "Ignora"
 //   archivio.ts       cosa e' stato trovato             dettagli.ts       il riquadro con le spiegazioni
 //   elenco.ts         la scheda Sicurezza               schede.ts         i testi delle spiegazioni
-//   barra.ts          la scritta in basso               installazione.ts  verifica di Semgrep e Python
+//   barra.ts          la scritta in basso               installazione.ts  verifica dei programmi
 //   raccolta.ts       quali file controllare            programma.ts      lancio dei programmi esterni
 //   azioni.ts         i pulsanti nel pannello di sinistra
 
@@ -15,7 +15,7 @@ import * as vscode from 'vscode';
 import { Archivio, Segnalazione, testoNascoste } from './archivio';
 import { Azioni } from './azioni';
 import { Barra } from './barra';
-import { controlla, FileDaControllare, Gravita, gruppoDi, Problema, tipoSupportato, troppoGrande } from './controllo';
+import { controlla, FileDaControllare, Gravita, gruppoDi, Problema, SOLO_SEGRETI, troppoGrande } from './controllo';
 import { Dettagli } from './dettagli';
 import { Elenco, Voce } from './elenco';
 import { Installazione, programmi } from './installazione';
@@ -25,6 +25,9 @@ import { fileModificati, fileNellaCartella, inCartellaIgnorata, leggiTesto } fro
 
 // Quanti file passare a Semgrep in una volta quando sono tanti. Pochi = avanzamento piu' preciso ma piu' lento
 const FILE_PER_VOLTA = 25;
+
+// Dove si cercano solo i segreti si puo' andare a blocchi piu' grandi: Gitleaks e' velocissimo
+const FILE_PER_VOLTA_SEGRETI = 300;
 
 // Oltre questo numero di file si chiede conferma prima di partire
 const TANTI_FILE = 200;
@@ -282,9 +285,11 @@ export function activate(context: vscode.ExtensionContext) {
       const gruppo = gruppoDi(uri.fsPath);
       gruppi.set(gruppo, [...(gruppi.get(gruppo) ?? []), uri]);
     }
-    const blocchi = [...gruppi.values()].flatMap((gruppo) =>
-      Array.from({ length: Math.ceil(gruppo.length / FILE_PER_VOLTA) },
-        (_, numero) => gruppo.slice(numero * FILE_PER_VOLTA, (numero + 1) * FILE_PER_VOLTA)));
+    const blocchi = [...gruppi].flatMap(([nome, gruppo]) => {
+      const quanti = nome === SOLO_SEGRETI ? FILE_PER_VOLTA_SEGRETI : FILE_PER_VOLTA;
+      return Array.from({ length: Math.ceil(gruppo.length / quanti) },
+        (_, numero) => gruppo.slice(numero * quanti, (numero + 1) * quanti));
+    });
 
     const controllati: vscode.Uri[] = [];
     const note = new Set<string>();
@@ -381,10 +386,6 @@ export function activate(context: vscode.ExtensionContext) {
           : vscode.window.activeTextEditor?.document.uri;
       if (uri?.scheme !== 'file') {
         vscode.window.showWarningMessage('Security Tools: apri prima un file da controllare.');
-        return;
-      }
-      if (!tipoSupportato(uri.fsPath)) {
-        vscode.window.showWarningMessage('Security Tools: questo tipo di file non viene controllato.');
         return;
       }
       // Il file va mostrato: il controllo di un file solo dimentica i risultati quando il file si chiude
@@ -490,17 +491,16 @@ export function activate(context: vscode.ExtensionContext) {
     // "Mostra il registro": apre il pannello Output con i dettagli
     comando('mostraRegistro', () => registro.show()),
 
-    // "Verifica l'installazione": controlla che Semgrep e Python funzionino
+    // "Verifica l'installazione": controlla che Semgrep, Gitleaks e Python funzionino
     comando('verificaInstallazione', () => installazione.verifica(true))
   ];
 
   // EVENTI
 
-  // Controlli automatici: solo file veri, di un tipo conosciuto e fuori dalle cartelle ignorate
+  // Controlli automatici: solo file veri e fuori dalle cartelle ignorate
   const daSolo = (documento: vscode.TextDocument, impostazione: string, predefinito: boolean) =>
     documento.uri.scheme === 'file'
     && opzione(documento.uri, impostazione, predefinito)
-    && tipoSupportato(documento.uri.fsPath)
     && !inCartellaIgnorata(documento.uri);
 
   let attesa: NodeJS.Timeout | undefined;

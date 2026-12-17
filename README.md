@@ -1,6 +1,15 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="immagini/firma/security-tools-negativo.svg">
+    <img src="immagini/firma/security-tools.svg" alt="Security Tools" width="480">
+  </picture>
+</p>
+
 # Security Tools
 
-Strumenti per trovare le **vulnerabilità nel codice**, anche nelle vecchie pagine ASP.NET WebForms (`.aspx`) che molti strumenti moderni non coprono.
+Strumenti per trovare le **vulnerabilità nel codice** e le **password dimenticate nei file**, anche nelle vecchie pagine ASP.NET WebForms (`.aspx`) che molti strumenti moderni non coprono.
+
+![Il marchio di Security Tools: una S a forma di scudo, l'icona dell'estensione e come appare nella barra di VS Code](immagini/anteprima.png)
 
 ## Perché è nato
 
@@ -54,6 +63,7 @@ L'estensione avvisa subito, la pipeline è la rete di sicurezza: se qualcuno non
 │   └── zap/                     solo per la pipeline
 │       ├── zap-targets.txt      modello: ogni progetto ha il suo
 │       └── zap_auth_hook.py     aggiunge i token di autenticazione alle richieste di ZAP
+├── immagini/                    logo, icone in tutti i formati e guida ai colori
 └── estensione-vs-code/          l'estensione per VS Code
 ```
 
@@ -61,16 +71,18 @@ L'estensione avvisa subito, la pipeline è la rete di sicurezza: se qualcuno non
 
 ## L'estensione in breve
 
-Sul PC servono **Python 3** e **Semgrep**. Per creare il pacchetto serve anche **Node.js**.
+Cerca vulnerabilità, con Semgrep, e password o chiavi scritte nei file, con Gitleaks.
+
+Sul PC servono **Python 3**, **Semgrep** e **Gitleaks**. Per creare il pacchetto serve anche **Node.js**.
 
 ```bash
 cd estensione-vs-code
 npm install
-npx @vscode/vsce package --allow-missing-repository
-code --install-extension security-tools-0.3.0.vsix
+npm run pacchetto
+code --install-extension security-tools-0.4.0.vsix
 ```
 
-Poi si apre un progetto e si salva un file, oppure si clicca lo **scudo** nella barra a sinistra. Tutti i dettagli sono nel [README dell'estensione](estensione-vs-code/README.md).
+Poi si apre un progetto e si salva un file, oppure si clicca la **S a forma di scudo** nella barra a sinistra. Tutti i dettagli sono nel [README dell'estensione](estensione-vs-code/README.md).
 
 ---
 

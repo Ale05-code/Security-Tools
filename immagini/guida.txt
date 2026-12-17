@@ -1,0 +1,51 @@
+SECURITY TOOLS
+Viola ossidiana
+
+La S disegna il profilo di uno scudo. La T appare nello spazio vuoto
+all’altezza della punta. Il taglio obliquo riprende la barra dei tag
+di chiusura, un richiamo alle pagine ASP.NET WebForms da cui è nato il progetto.
+
+PER VS CODE
+
+Le due icone dell’estensione stanno in estensione-vs-code/immagini:
+
+  icona.png
+  Icona dell’estensione, 256 × 256 px con angoli trasparenti.
+
+  barra-laterale.svg
+  Icona monocromatica della barra attività, disegnata su griglia 24 × 24.
+  VS Code ne determina il colore in base al tema.
+
+Dopo averle cambiate, ricrea il pacchetto e reinstallalo seguendo
+estensione-vs-code/README.md. Lo scudo nella barra di stato e quello del
+pannello Sicurezza sono simboli integrati di VS Code.
+
+ALTRE VERSIONI
+
+  icone/
+  L’originale vettoriale icona.svg e i PNG da 16 a 1024 px. Il formato
+  256 px si trova nella cartella dell’estensione. Per la versione chiara
+  usa icona-lilla.svg oppure icona-lilla-256.png.
+
+  marchio/
+  Simbolo senza fondo. Usa simbolo.svg su fondi chiari, simbolo-lilla.svg
+  su fondi scuri e le versioni bianca o nera per la stampa a un colore.
+
+  firma/
+  Simbolo con il nome del progetto per il README o la documentazione.
+  Usa security-tools.svg su fondo chiaro e security-tools-negativo.svg
+  su fondo scuro. Il lettering riprende Space Grotesk SemiBold di
+  Florian Karsten con spaziatura e terminali della y e della T personalizzati.
+  Tutte le lettere sono tracciati. Non occorre installare caratteri.
+
+PALETTE  /  sRGB
+
+  #0D081B    Viola ossidiana     fondo e marchio scuro
+  #190E38    Viola notte         ombra intermedia
+  #3C2384    Indaco              riflesso intermedio
+  #7351DA    Ametista            luce in alto a sinistra
+  #B1A0FA    Lavanda             sfondo della firma nell’anteprima
+  #C6B9FF    Lilla               simbolo su fondo scuro
+
+La tavola mostra simulazioni della barra attività in due temi.
+I colori del contatore e della selezione dipendono dal tema installato.

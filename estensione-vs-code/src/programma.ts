@@ -1,4 +1,4 @@
-// LANCIARE UN PROGRAMMA ESTERNO (Semgrep o Python) e leggere quello che stampa.
+// LANCIARE UN PROGRAMMA ESTERNO (Semgrep, Gitleaks o Python) e leggere quello che stampa.
 
 import { execFile } from 'node:child_process';
 

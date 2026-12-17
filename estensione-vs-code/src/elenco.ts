@@ -4,7 +4,7 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { Archivio, Segnalazione } from './archivio';
-import { SCHEDE } from './schede';
+import { schedaDi } from './schede';
 
 // Una voce dell'elenco: un file (con sotto le sue segnalazioni) oppure una segnalazione
 export type Voce =
@@ -69,7 +69,7 @@ export class Elenco implements vscode.TreeDataProvider<Voce> {
     // Una segnalazione: icona colorata, riga e nome del problema. Con un clic l'editor salta in quel punto
     const { problema, sottolineatura, uri } = voce.segnalazione;
     const messaggio = problema.messaggio.replace(/\s+/g, ' ');
-    const titolo = SCHEDE[problema.regola]?.titolo;
+    const titolo = schedaDi(problema.regola)?.titolo;
     const riga = new vscode.TreeItem(`Riga ${sottolineatura.range.start.line + 1}: ${titolo ?? messaggio}`);
     riga.iconPath = icona(sottolineatura.severity);
     riga.description = titolo ? messaggio : problema.regola;

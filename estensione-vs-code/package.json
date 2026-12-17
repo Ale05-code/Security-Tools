@@ -1,8 +1,8 @@
 {
   "name": "security-tools",
   "displayName": "Security Tools",
-  "description": "Segnala le vulnerabilità nel codice mentre lo scrivi, anche nelle pagine ASP.NET WebForms (.aspx)",
-  "version": "0.3.0",
+  "description": "Segnala vulnerabilità e password nel codice mentre lo scrivi, anche nelle pagine ASP.NET WebForms (.aspx)",
+  "version": "0.4.0",
   "publisher": "Ale05-code",
   "author": {
     "name": "Ale05-code"
@@ -18,6 +18,7 @@
   "keywords": [
     "security",
     "semgrep",
+    "gitleaks",
     "webforms",
     "aspx",
     "csharp"
@@ -29,7 +30,7 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": false,
-      "description": "L'estensione lancia Semgrep e Python, quindi funziona solo nelle cartelle di cui ti fidi."
+      "description": "L'estensione lancia Semgrep, Gitleaks e Python, quindi funziona solo nelle cartelle di cui ti fidi."
     },
     "virtualWorkspaces": false
   },
@@ -294,6 +295,12 @@
           "scope": "machine",
           "description": "Comando o percorso completo di Semgrep. Da cambiare solo se non viene trovato."
         },
+        "securityTools.percorsoGitleaks": {
+          "type": "string",
+          "default": "gitleaks",
+          "scope": "machine",
+          "description": "Comando o percorso completo di Gitleaks (versione 8.19 o successiva). Da cambiare solo se non viene trovato."
+        },
         "securityTools.percorsoPython": {
           "type": "string",
           "default": "",
@@ -307,7 +314,8 @@
     "copia-risorse": "node ./script/copia-risorse.js",
     "compile": "npm run copia-risorse && tsc -p ./ && node ./script/controlla-schede.js",
     "watch": "tsc -watch -p ./",
-    "vscode:prepublish": "npm run compile"
+    "vscode:prepublish": "npm run compile",
+    "pacchetto": "npx --yes @vscode/vsce package --allow-missing-repository --no-rewrite-relative-links"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

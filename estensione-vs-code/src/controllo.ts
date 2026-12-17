@@ -1,5 +1,5 @@
 // IL CONTROLLO DI UNO O PIU' FILE: prepara una copia temporanea, traduce le pagine WebForms,
-// lancia Semgrep e restituisce i problemi trovati.
+// lancia Semgrep (vulnerabilita') e Gitleaks (password e chiavi) e restituisce i problemi trovati.
 //
 // Questo file non usa l'API di VS Code: sa solo controllare. A mostrare i risultati pensa extension.ts.
 
@@ -35,9 +35,13 @@ export interface Richiesta {
   file: FileDaControllare[];
   risorse: string;         // cartella con le regole e aspx_to_cs.py
   semgrep: string;         // comando di Semgrep
+  gitleaks: string;        // comando di Gitleaks
   python: string;          // comando di Python
   regoleStandard: boolean; // usare anche le regole del registry di Semgrep
 }
+
+// Davanti al nome delle regole di Gitleaks, per distinguerle da quelle di Semgrep
+export const PREFISSO_SEGRETI = 'gitleaks-';
 
 // File piu' grandi di cosi' vengono saltati da Semgrep (stesso limite della pipeline)
 const DIMENSIONE_MASSIMA = 1_000_000;
@@ -104,22 +108,25 @@ function tipoDi(nomeFile: string): string {
   return nome === 'dockerfile' ? 'dockerfile' : path.extname(nome);
 }
 
-// Dice se un tipo di file si puo' controllare
-export function tipoSupportato(nomeFile: string): boolean {
+// Dice se Semgrep ha regole per un tipo di file. Per tutti gli altri (.env, .txt, .sql, ...) si cercano solo i segreti
+function perSemgrep(nomeFile: string): boolean {
   return tipoDi(nomeFile) in REGOLE_PER_TIPO;
 }
+
+// Gruppo dei file in cui si cercano solo i segreti. E' un controllo molto veloce
+export const SOLO_SEGRETI = 'solo segreti';
 
 // I file con le stesse regole standard formano un gruppo e si possono controllare insieme con un solo Semgrep.
 // File di gruppi diversi no: ognuno prenderebbe anche le regole degli altri, e l'elenco cambierebbe al salvataggio
 export function gruppoDi(nomeFile: string): string {
-  return REGOLE_PER_TIPO[tipoDi(nomeFile)].join();
+  return perSemgrep(nomeFile) ? REGOLE_PER_TIPO[tipoDi(nomeFile)].join() : SOLO_SEGRETI;
 }
 
 // Pagine WebForms: servono anche a installazione.ts, perche' solo loro hanno bisogno di Python
 export const ESTENSIONI_WEBFORMS = [...PAGINE_WEBFORMS].map((estensione) => estensione.slice(1));
 
-// Controlla i file. Le nostre regole e quelle standard girano in parallelo: 'alRisultato' viene chiamata
-// appena uno dei due gruppi ha finito, con TUTTI i problemi trovati fino a quel momento, divisi per file
+// Controlla i file. Le nostre regole, quelle standard e Gitleaks girano in parallelo: 'alRisultato' viene chiamata
+// appena uno dei tre ha finito, con TUTTI i problemi trovati fino a quel momento, divisi per file
 // (il primo elenco e' del primo file, e cosi' via).
 // Restituisce un avviso da mostrare se il controllo e' stato parziale, altrimenti un testo vuoto.
 export async function controlla(
@@ -130,7 +137,8 @@ export async function controlla(
 ): Promise<string> {
   const tipi = richiesta.file.map((file) => tipoDi(file.nome));
   const descrizione = richiesta.file.length === 1 ? richiesta.file[0].nome : `${richiesta.file.length} file`;
-  let avviso = tipi.some((tipo) => POCHE_REGOLE.has(tipo)) ? 'poche regole' : '';
+  const usaSemgrep = perSemgrep(richiesta.file[0].nome);
+  let avviso = !usaSemgrep ? SOLO_SEGRETI : tipi.some((tipo) => POCHE_REGOLE.has(tipo)) ? 'poche regole' : '';
 
   // Semgrep salterebbe i file troppo grandi senza dire niente, e sembrerebbero puliti: meglio un errore chiaro
   if (richiesta.file.some((file) => troppoGrande(file.testo))) {
@@ -174,10 +182,25 @@ export async function controlla(
       }
       alRisultato(trovati.map((problemi) => [...problemi.values()]));
     };
-    const gruppi = [eseguiGruppo([path.join(richiesta.risorse, 'semgrep-rules')])];
+    const gruppi: Promise<void>[] = [];
+    if (usaSemgrep) {
+      gruppi.push(eseguiGruppo([path.join(richiesta.risorse, 'semgrep-rules')]));
+    }
+
+    // Gitleaks: cerca password, chiavi e token in tutti i file, di qualsiasi tipo. Basta l'originale:
+    // nella copia tradotta troverebbe le stesse cose una seconda volta
+    const cercaSegreti = async () => {
+      const rapporto = path.join(temporanea, 'gitleaks.json');
+      await lancia(richiesta.gitleaks, argomentiGitleaks('originale', rapporto), temporanea, segnale, minuti);
+      for (const { numero, problema } of leggiSegreti(await fs.readFile(rapporto, 'utf8'))) {
+        trovati[numero]?.set(`${problema.regola}:${problema.riga}`, problema);
+      }
+      alRisultato(trovati.map((problemi) => [...problemi.values()]));
+    };
+    gruppi.push(cercaSegreti());
 
     // Le regole standard si scaricano da internet: se non c'e' rete si scrive nel registro e si va avanti
-    const standard = REGOLE_PER_TIPO[tipi[0]];
+    const standard = usaSemgrep ? REGOLE_PER_TIPO[tipi[0]] : [];
     if (standard.length > 0 && !richiesta.regoleStandard) {
       avviso = 'solo regole interne';    // spente nelle impostazioni
     } else if (standard.length > 0) {
@@ -190,7 +213,7 @@ export async function controlla(
     }
 
     // PASSO 4 - Si aspettano TUTTI i gruppi anche se uno va in errore: la cartella temporanea
-    // non si puo' cancellare mentre un Semgrep la sta ancora leggendo
+    // non si puo' cancellare mentre un programma la sta ancora leggendo
     const esiti = await Promise.allSettled(gruppi);
     const fallito = esiti.find((esito) => esito.status === 'rejected');
     if (fallito) {
@@ -255,6 +278,39 @@ function leggiRisultati(risposta: RispostaSemgrep): { numero: number; problema: 
       }
     };
   });
+}
+
+// Le opzioni di Gitleaks: le stesse della pipeline
+function argomentiGitleaks(cartella: string, rapporto: string): string[] {
+  return [
+    'dir', cartella,
+    '--report-format', 'json', '--report-path', rapporto,
+    '--redact',                       // nel rapporto il segreto e' coperto: cosi' non finisce mai a schermo o nel registro
+    '--max-decode-depth', '0',        // non prova a decodificare i testi base64: meno falsi allarmi
+    '--exit-code', '0',               // trovare segreti non e' un errore del programma
+    '--no-banner', '--log-level', 'error'
+  ];
+}
+
+// Trasforma il rapporto di Gitleaks nel nostro elenco di problemi, ognuno col numero del suo file
+function leggiSegreti(rapporto: string): { numero: number; problema: Problema }[] {
+  const segreti = JSON.parse(rapporto) as { RuleID: string; File: string; StartLine: number; EndLine: number }[];
+  return segreti.map((segreto) => ({
+    numero: Number(segreto.File.split(/[\\/]/)[1]),      // il percorso e' del tipo originale/0/Pagina.aspx
+    problema: {
+      regola: PREFISSO_SEGRETI + segreto.RuleID,
+      messaggio: `Possibile segreto scritto nel file (tipo: ${segreto.RuleID}). Toglilo e cambialo: se e' gia' in un commit resta leggibile nella cronologia di git.`,
+      // La regola generica riconosce solo qualcosa che SOMIGLIA a una chiave, le altre un formato preciso
+      gravita: segreto.RuleID === 'generic-api-key' ? 'WARNING' : 'ERROR',
+      riga: segreto.StartLine,
+      colonna: 1,
+      rigaFine: segreto.EndLine,
+      colonnaFine: 1,
+      rigaIntera: true,                // le colonne di Gitleaks non sono precise
+      cwe: ['CWE-798: Use of Hard-coded Credentials'],
+      link: []
+    }
+  }));
 }
 
 // Nelle regole standard questi dati a volte sono un testo solo, a volte un elenco, a volte mancano

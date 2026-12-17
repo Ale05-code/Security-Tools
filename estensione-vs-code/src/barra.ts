@@ -3,7 +3,6 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { Archivio, testoNascoste } from './archivio';
-import { tipoSupportato } from './controllo';
 
 // A che punto e' il controllo di un file
 export type Stato =
@@ -40,7 +39,7 @@ export class Barra {
     if (documento && documento.uri.scheme === 'output') {
       return;
     }
-    if (!documento || documento.uri.scheme !== 'file' || !tipoSupportato(documento.uri.fsPath)) {
+    if (!documento || documento.uri.scheme !== 'file') {
       this.scritta.hide();
       return;
     }
