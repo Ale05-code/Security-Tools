@@ -1,0 +1,152 @@
+# Regole Semgrep custom per JavaScript/TypeScript, PHP e Java.
+#
+# PERCHE': per questi linguaggi bastano quasi sempre le regole del registry. Qui ci sono solo i casi che,
+# provando codice vulnerabile di esempio, il registry non ha segnalato.
+
+rules:
+
+  # 1) JAVASCRIPT: SQL injection con qualsiasi libreria per il database
+  - id: js-sqli-user-input
+    languages: [javascript, typescript]
+    mode: taint
+    message: >-
+      Input dell'utente inserito nel testo di una query SQL (SQL injection). Usare i parametri:
+      db.query("... WHERE id = ?", [valore]).
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: ["CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"]
+      confidence: MEDIUM
+      likelihood: HIGH
+      impact: HIGH
+    pattern-sources:
+      # dati della richiesta in Express, Koa, Fastify e simili
+      - patterns:
+          - pattern-either:
+              - pattern: req.$P
+              - pattern: request.$P
+              - pattern: ctx.request.$P
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^(query|body|params|headers|cookies)$
+    pattern-sanitizers:
+      - pattern: parseInt(...)
+      - pattern: Number(...)
+    pattern-sinks:
+      # conta solo il testo della query ($Q), non i parametri passati dopo.
+      - patterns:
+          - pattern: $DB.$M($Q, ...)
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(query|execute|raw|\$queryRawUnsafe|\$executeRawUnsafe)$
+          - focus-metavariable: $Q
+
+  # 2) JAVASCRIPT: il server si collega a un indirizzo scelto dall'utente
+  - id: js-ssrf
+    languages: [javascript, typescript]
+    mode: taint
+    message: >-
+      Input dell'utente usato come indirizzo di una richiesta fatta dal server (SSRF): permette di raggiungere
+      sistemi interni. Accettare solo indirizzi di un elenco fisso.
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: ["CWE-918: Server-Side Request Forgery (SSRF)"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: req.$P
+              - pattern: request.$P
+              - pattern: ctx.request.$P
+          - metavariable-regex:
+              metavariable: $P
+              regex: ^(query|body|params|headers|cookies)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: axios($U, ...)
+              - pattern: axios.$M($U, ...)
+              - pattern: fetch($U, ...)
+              - pattern: got($U, ...)
+              - pattern: http.get($U, ...)
+              - pattern: https.get($U, ...)
+          - focus-metavariable: $U
+
+  # 3) PHP: redirect verso un indirizzo scelto dall'utente
+  - id: php-open-redirect
+    languages: [php]
+    mode: taint
+    message: >-
+      Input dell'utente usato come indirizzo di un redirect: un link del nostro sito puo' portare a un sito
+      falso (phishing). Accettare solo pagine interne.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-601: URL Redirection to Untrusted Site ('Open Redirect')"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: MEDIUM
+    pattern-sources:
+      - pattern: $_GET
+      - pattern: $_POST
+      - pattern: $_REQUEST
+      - pattern: $_COOKIE
+    pattern-sinks:
+      # solo header("Location: " . valore): gli altri header non sono redirect
+      - patterns:
+          - pattern: header($H, ...)
+          - metavariable-regex:
+              metavariable: $H
+              regex: (?i)^["']location:\s*["']
+          - focus-metavariable: $H
+
+  # 4) PHP: password salvate con un hash debole
+  - id: php-weak-password-hash
+    languages: [php]
+    message: >-
+      MD5 e SHA1 non proteggono le password. Usare password_hash(...) e password_verify(...).
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: ["CWE-916: Use of Password Hash With Insufficient Computational Effort"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+    patterns:
+      - pattern-either:
+          - pattern: md5($P)
+          - pattern: sha1($P)
+      # solo se la variabile sembra una password
+      - metavariable-regex:
+          metavariable: $P
+          regex: (?i).*(password|passwd|pwd|psw)
+
+  # 5) JAVA: redirect verso un indirizzo scelto dall'utente
+  - id: java-open-redirect
+    languages: [java]
+    mode: taint
+    message: >-
+      Input dell'utente usato come indirizzo di un redirect: un link del nostro sito puo' portare a un sito
+      falso (phishing). Accettare solo pagine interne.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-601: URL Redirection to Untrusted Site ('Open Redirect')"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: MEDIUM
+    pattern-sources:
+      - pattern: $R.getParameter(...)
+      - pattern: $R.getHeader(...)
+      - pattern: $R.getQueryString(...)
+    pattern-sinks:
+      # non si segnala se l'indirizzo comincia con un testo fisso: l'utente non puo' cambiare il sito
+      - patterns:
+          - pattern: $R.sendRedirect($U)
+          - metavariable-regex:
+              metavariable: $U
+              regex: ^(?!")
+          - focus-metavariable: $U

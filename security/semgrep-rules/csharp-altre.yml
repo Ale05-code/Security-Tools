@@ -1,0 +1,906 @@
+# Regole Semgrep custom: altre vulnerabilita' del codice C# (oltre a XSS, SQL injection, file e redirect).
+#
+# PERCHE': provando codice vulnerabile di esempio, le regole gratuite del registry per C# non hanno
+# segnalato questi casi. Per Python, Java, Go, PHP e JavaScript invece
+# bastano quelle del registry, piu' i pochi casi di altri-linguaggi.yml.
+#
+# PARTE A - input dell'utente che arriva in un punto pericoloso (taint, stesse sorgenti di csharp-xss.yml)
+# PARTE B - codice insicuro di per se', qualunque sia il dato (crittografia, certificati, password, ...)
+
+rules:
+
+  # ==================== PARTE A - INPUT DELL'UTENTE ====================
+
+  # SSRF: il server si collega a un indirizzo scelto dall'utente
+  - id: csharp-ssrf
+    languages: [csharp]
+    mode: taint
+    message: >-
+      Input dell'utente usato come indirizzo di una richiesta fatta dal server (SSRF): permette di raggiungere
+      sistemi interni. Accettare solo indirizzi di un elenco fisso.
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: ["CWE-918: Server-Side Request Forgery (SSRF)"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+    pattern-sources:
+      # parametri della request (anche via HttpContext.Current.Request / this.Request)
+      - pattern: Request[...]
+      - pattern: $CTX.Request[...]
+      - patterns:
+          - pattern-either:
+              - pattern: Request.$PROP
+              - pattern: $CTX.Request.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(QueryString|Form|Params|Cookies|Headers|ServerVariables|RawUrl|Url|UrlReferrer|PathInfo|UserAgent|Path|FilePath|InputStream)$
+      # controlli WebForms: il valore arriva dal browser con il postback
+      - patterns:
+          - pattern: $CTRL.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(Text|Value|SelectedValue|SelectedItem)$
+          - metavariable-regex:
+              metavariable: $CTRL
+              # metavariable-regex confronta dall'INIZIO del testo: '.*\.' accetta anche un prefisso,
+              # cosi' oltre a txtNome.Text si riconosce this.txtNome.Text
+              regex: (^|.*\.)(txt|tb|hid|hf|hdn|ddl|cmb|cbo|rdb|rbl|chk|cbl|sel|lst|inp|input)[A-Z0-9_]
+      # controlli con QUALSIASI altro nome (es. NomeUtente.Text, Provincia.SelectedValue): si controlla in piu'.
+      # Esclusi solo i prefissi dei controlli che l'utente non compila (etichette, pulsanti, link).
+      # '.Value' resta limitato ai prefissi qui sopra: lo hanno anche oggetti che non sono controlli.
+      - patterns:
+          - pattern: $CTRL.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(Text|SelectedValue)$
+          - metavariable-regex:
+              metavariable: $CTRL
+              # (?!System$): 'System.Text' e' una libreria di .NET (System.Text.Encoding), non una casella di testo
+              regex: ^(?!System$)(?!(.*\.)?(lbl|label|lit|ltl|btn|lnk|hl|lb[A-Z]))
+      # parametri string delle action MVC / ASP.NET Core
+      - patterns:
+          - pattern-inside: |
+              class $CLS : $BASE { ... }
+          - metavariable-regex:
+              metavariable: $BASE
+              regex: (Controller|ControllerBase|ApiController)$
+          - pattern-inside: |
+              public $RET $ACTION(..., string $P, ...) { ... }
+          - pattern: $P
+    pattern-sanitizers:
+      # numeri, date e Guid: non possono contenere testo pericoloso
+      - pattern: int.Parse(...)
+      - pattern: long.Parse(...)
+      - pattern: decimal.Parse(...)
+      - pattern: double.Parse(...)
+      - pattern: Guid.Parse(...)
+      - pattern: DateTime.Parse(...)
+      - pattern: bool.Parse(...)
+      - pattern: Convert.ToInt32(...)
+      - pattern: Convert.ToInt64(...)
+      - pattern: Convert.ToDecimal(...)
+      - pattern: Convert.ToDateTime(...)
+      - pattern: Convert.ToBoolean(...)
+    pattern-sinks:
+      # WebRequest, WebClient, HttpClient e simili
+      - patterns:
+          - pattern-either:
+              - pattern: WebRequest.Create($X, ...)
+              - pattern: HttpWebRequest.Create($X, ...)
+              - pattern: $C.DownloadString($X, ...)
+              - pattern: $C.DownloadData($X, ...)
+              - pattern: $C.DownloadFile($X, ...)
+              - pattern: $C.OpenRead($X, ...)
+              - pattern: $C.UploadString($X, ...)
+              - pattern: $C.GetAsync($X, ...)
+              - pattern: $C.PostAsync($X, ...)
+              - pattern: $C.GetStringAsync($X, ...)
+              - pattern: $C.GetByteArrayAsync($X, ...)
+              - pattern: $C.GetStreamAsync($X, ...)
+              - pattern: new HttpRequestMessage($M, $X)
+              - pattern: new RestClient($X, ...)
+          - focus-metavariable: $X
+
+  # LDAP INJECTION: input dentro una ricerca in Active Directory
+  - id: csharp-ldap-injection
+    languages: [csharp]
+    mode: taint
+    message: >-
+      Input dell'utente inserito in un filtro LDAP: puo' cambiare la ricerca e aggirare un login.
+      Codificare i caratteri speciali ( ) * \ prima di usarlo.
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: ["CWE-90: Improper Neutralization of Special Elements used in an LDAP Query ('LDAP Injection')"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+    pattern-sources:
+      # parametri della request (anche via HttpContext.Current.Request / this.Request)
+      - pattern: Request[...]
+      - pattern: $CTX.Request[...]
+      - patterns:
+          - pattern-either:
+              - pattern: Request.$PROP
+              - pattern: $CTX.Request.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(QueryString|Form|Params|Cookies|Headers|ServerVariables|RawUrl|Url|UrlReferrer|PathInfo|UserAgent|Path|FilePath|InputStream)$
+      # controlli WebForms: il valore arriva dal browser con il postback
+      - patterns:
+          - pattern: $CTRL.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(Text|Value|SelectedValue|SelectedItem)$
+          - metavariable-regex:
+              metavariable: $CTRL
+              # metavariable-regex confronta dall'INIZIO del testo: '.*\.' accetta anche un prefisso,
+              # cosi' oltre a txtNome.Text si riconosce this.txtNome.Text
+              regex: (^|.*\.)(txt|tb|hid|hf|hdn|ddl|cmb|cbo|rdb|rbl|chk|cbl|sel|lst|inp|input)[A-Z0-9_]
+      # controlli con QUALSIASI altro nome (es. NomeUtente.Text, Provincia.SelectedValue): si controlla in piu'.
+      # Esclusi solo i prefissi dei controlli che l'utente non compila (etichette, pulsanti, link).
+      # '.Value' resta limitato ai prefissi qui sopra: lo hanno anche oggetti che non sono controlli.
+      - patterns:
+          - pattern: $CTRL.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(Text|SelectedValue)$
+          - metavariable-regex:
+              metavariable: $CTRL
+              # (?!System$): 'System.Text' e' una libreria di .NET (System.Text.Encoding), non una casella di testo
+              regex: ^(?!System$)(?!(.*\.)?(lbl|label|lit|ltl|btn|lnk|hl|lb[A-Z]))
+      # parametri string delle action MVC / ASP.NET Core
+      - patterns:
+          - pattern-inside: |
+              class $CLS : $BASE { ... }
+          - metavariable-regex:
+              metavariable: $BASE
+              regex: (Controller|ControllerBase|ApiController)$
+          - pattern-inside: |
+              public $RET $ACTION(..., string $P, ...) { ... }
+          - pattern: $P
+    pattern-sanitizers:
+      # numeri, date e Guid: non possono contenere testo pericoloso
+      - pattern: int.Parse(...)
+      - pattern: long.Parse(...)
+      - pattern: decimal.Parse(...)
+      - pattern: double.Parse(...)
+      - pattern: Guid.Parse(...)
+      - pattern: DateTime.Parse(...)
+      - pattern: bool.Parse(...)
+      - pattern: Convert.ToInt32(...)
+      - pattern: Convert.ToInt64(...)
+      - pattern: Convert.ToDecimal(...)
+      - pattern: Convert.ToDateTime(...)
+      - pattern: Convert.ToBoolean(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: new DirectorySearcher(..., $X, ...)
+              - pattern: new System.DirectoryServices.DirectorySearcher(..., $X, ...)
+              - pattern: new DirectoryEntry($X, ...)
+              - pattern: new System.DirectoryServices.DirectoryEntry($X, ...)
+          - focus-metavariable: $X
+      # $D.Filter esiste anche in altre classi: si guarda solo se il testo contiene una condizione LDAP, es. "(uid="
+      - patterns:
+          - pattern: $D.Filter = $X
+          - metavariable-regex:
+              metavariable: $X
+              regex: (?s).*"\([&|!(]*\w+=
+          - focus-metavariable: $X
+
+  # CLASSI CARICATE PER NOME: l'utente sceglie quale codice eseguire
+  - id: csharp-unsafe-reflection
+    languages: [csharp]
+    mode: taint
+    message: >-
+      Input dell'utente usato per scegliere la classe o la libreria da caricare: puo' far eseguire codice non previsto.
+      Accettare solo nomi di un elenco fisso.
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: ["CWE-470: Use of Externally-Controlled Input to Select Classes or Code ('Unsafe Reflection')"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+    pattern-sources:
+      # parametri della request (anche via HttpContext.Current.Request / this.Request)
+      - pattern: Request[...]
+      - pattern: $CTX.Request[...]
+      - patterns:
+          - pattern-either:
+              - pattern: Request.$PROP
+              - pattern: $CTX.Request.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(QueryString|Form|Params|Cookies|Headers|ServerVariables|RawUrl|Url|UrlReferrer|PathInfo|UserAgent|Path|FilePath|InputStream)$
+      # controlli WebForms: il valore arriva dal browser con il postback
+      - patterns:
+          - pattern: $CTRL.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(Text|Value|SelectedValue|SelectedItem)$
+          - metavariable-regex:
+              metavariable: $CTRL
+              # metavariable-regex confronta dall'INIZIO del testo: '.*\.' accetta anche un prefisso,
+              # cosi' oltre a txtNome.Text si riconosce this.txtNome.Text
+              regex: (^|.*\.)(txt|tb|hid|hf|hdn|ddl|cmb|cbo|rdb|rbl|chk|cbl|sel|lst|inp|input)[A-Z0-9_]
+      # controlli con QUALSIASI altro nome (es. NomeUtente.Text, Provincia.SelectedValue): si controlla in piu'.
+      # Esclusi solo i prefissi dei controlli che l'utente non compila (etichette, pulsanti, link).
+      # '.Value' resta limitato ai prefissi qui sopra: lo hanno anche oggetti che non sono controlli.
+      - patterns:
+          - pattern: $CTRL.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(Text|SelectedValue)$
+          - metavariable-regex:
+              metavariable: $CTRL
+              # (?!System$): 'System.Text' e' una libreria di .NET (System.Text.Encoding), non una casella di testo
+              regex: ^(?!System$)(?!(.*\.)?(lbl|label|lit|ltl|btn|lnk|hl|lb[A-Z]))
+      # parametri string delle action MVC / ASP.NET Core
+      - patterns:
+          - pattern-inside: |
+              class $CLS : $BASE { ... }
+          - metavariable-regex:
+              metavariable: $BASE
+              regex: (Controller|ControllerBase|ApiController)$
+          - pattern-inside: |
+              public $RET $ACTION(..., string $P, ...) { ... }
+          - pattern: $P
+    pattern-sanitizers:
+      # numeri, date e Guid: non possono contenere testo pericoloso
+      - pattern: int.Parse(...)
+      - pattern: long.Parse(...)
+      - pattern: decimal.Parse(...)
+      - pattern: double.Parse(...)
+      - pattern: Guid.Parse(...)
+      - pattern: DateTime.Parse(...)
+      - pattern: bool.Parse(...)
+      - pattern: Convert.ToInt32(...)
+      - pattern: Convert.ToInt64(...)
+      - pattern: Convert.ToDecimal(...)
+      - pattern: Convert.ToDateTime(...)
+      - pattern: Convert.ToBoolean(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: Type.GetType($X, ...)
+              - pattern: Activator.CreateInstance($X, ...)
+              - pattern: Assembly.Load($X, ...)
+              - pattern: Assembly.LoadFrom($X, ...)
+              - pattern: Assembly.LoadFile($X, ...)
+          - focus-metavariable: $X
+
+  # INTESTAZIONI HTTP: input dentro un header della risposta
+  - id: csharp-header-injection
+    languages: [csharp]
+    mode: taint
+    message: >-
+      Input dell'utente scritto in un header HTTP. Togliere gli a capo e, per i nomi di file, usare Path.GetFileName(...).
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-113: Improper Neutralization of CRLF Sequences in HTTP Headers ('HTTP Request/Response Splitting')"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: MEDIUM
+    pattern-sources:
+      # parametri della request (anche via HttpContext.Current.Request / this.Request)
+      - pattern: Request[...]
+      - pattern: $CTX.Request[...]
+      - patterns:
+          - pattern-either:
+              - pattern: Request.$PROP
+              - pattern: $CTX.Request.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(QueryString|Form|Params|Cookies|Headers|ServerVariables|RawUrl|Url|UrlReferrer|PathInfo|UserAgent|Path|FilePath|InputStream)$
+      # controlli WebForms: il valore arriva dal browser con il postback
+      - patterns:
+          - pattern: $CTRL.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(Text|Value|SelectedValue|SelectedItem)$
+          - metavariable-regex:
+              metavariable: $CTRL
+              # metavariable-regex confronta dall'INIZIO del testo: '.*\.' accetta anche un prefisso,
+              # cosi' oltre a txtNome.Text si riconosce this.txtNome.Text
+              regex: (^|.*\.)(txt|tb|hid|hf|hdn|ddl|cmb|cbo|rdb|rbl|chk|cbl|sel|lst|inp|input)[A-Z0-9_]
+      # controlli con QUALSIASI altro nome (es. NomeUtente.Text, Provincia.SelectedValue): si controlla in piu'.
+      # Esclusi solo i prefissi dei controlli che l'utente non compila (etichette, pulsanti, link).
+      # '.Value' resta limitato ai prefissi qui sopra: lo hanno anche oggetti che non sono controlli.
+      - patterns:
+          - pattern: $CTRL.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(Text|SelectedValue)$
+          - metavariable-regex:
+              metavariable: $CTRL
+              # (?!System$): 'System.Text' e' una libreria di .NET (System.Text.Encoding), non una casella di testo
+              regex: ^(?!System$)(?!(.*\.)?(lbl|label|lit|ltl|btn|lnk|hl|lb[A-Z]))
+      # parametri string delle action MVC / ASP.NET Core
+      - patterns:
+          - pattern-inside: |
+              class $CLS : $BASE { ... }
+          - metavariable-regex:
+              metavariable: $BASE
+              regex: (Controller|ControllerBase|ApiController)$
+          - pattern-inside: |
+              public $RET $ACTION(..., string $P, ...) { ... }
+          - pattern: $P
+    pattern-sanitizers:
+      # numeri, date e Guid: non possono contenere testo pericoloso
+      - pattern: int.Parse(...)
+      - pattern: long.Parse(...)
+      - pattern: decimal.Parse(...)
+      - pattern: double.Parse(...)
+      - pattern: Guid.Parse(...)
+      - pattern: DateTime.Parse(...)
+      - pattern: bool.Parse(...)
+      - pattern: Convert.ToInt32(...)
+      - pattern: Convert.ToInt64(...)
+      - pattern: Convert.ToDecimal(...)
+      - pattern: Convert.ToDateTime(...)
+      - pattern: Convert.ToBoolean(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $R.AddHeader($H, $X)
+              - pattern: $R.AppendHeader($H, $X)
+              - pattern: $R.Headers.Add($H, $X)
+              - pattern: $R.Headers[$H] = $X
+          - focus-metavariable: $X
+
+  # ESPRESSIONI REGOLARI scelte dall'utente: possono bloccare il server
+  - id: csharp-regex-injection
+    languages: [csharp]
+    mode: taint
+    message: >-
+      Input dell'utente usato come espressione regolare: un testo costruito apposta puo' bloccare il server (ReDoS).
+      Usare Regex.Escape(...).
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-1333: Inefficient Regular Expression Complexity"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: MEDIUM
+    pattern-sources:
+      # parametri della request (anche via HttpContext.Current.Request / this.Request)
+      - pattern: Request[...]
+      - pattern: $CTX.Request[...]
+      - patterns:
+          - pattern-either:
+              - pattern: Request.$PROP
+              - pattern: $CTX.Request.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(QueryString|Form|Params|Cookies|Headers|ServerVariables|RawUrl|Url|UrlReferrer|PathInfo|UserAgent|Path|FilePath|InputStream)$
+      # controlli WebForms: il valore arriva dal browser con il postback
+      - patterns:
+          - pattern: $CTRL.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(Text|Value|SelectedValue|SelectedItem)$
+          - metavariable-regex:
+              metavariable: $CTRL
+              # metavariable-regex confronta dall'INIZIO del testo: '.*\.' accetta anche un prefisso,
+              # cosi' oltre a txtNome.Text si riconosce this.txtNome.Text
+              regex: (^|.*\.)(txt|tb|hid|hf|hdn|ddl|cmb|cbo|rdb|rbl|chk|cbl|sel|lst|inp|input)[A-Z0-9_]
+      # controlli con QUALSIASI altro nome (es. NomeUtente.Text, Provincia.SelectedValue): si controlla in piu'.
+      # Esclusi solo i prefissi dei controlli che l'utente non compila (etichette, pulsanti, link).
+      # '.Value' resta limitato ai prefissi qui sopra: lo hanno anche oggetti che non sono controlli.
+      - patterns:
+          - pattern: $CTRL.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(Text|SelectedValue)$
+          - metavariable-regex:
+              metavariable: $CTRL
+              # (?!System$): 'System.Text' e' una libreria di .NET (System.Text.Encoding), non una casella di testo
+              regex: ^(?!System$)(?!(.*\.)?(lbl|label|lit|ltl|btn|lnk|hl|lb[A-Z]))
+      # parametri string delle action MVC / ASP.NET Core
+      - patterns:
+          - pattern-inside: |
+              class $CLS : $BASE { ... }
+          - metavariable-regex:
+              metavariable: $BASE
+              regex: (Controller|ControllerBase|ApiController)$
+          - pattern-inside: |
+              public $RET $ACTION(..., string $P, ...) { ... }
+          - pattern: $P
+    pattern-sanitizers:
+      # numeri, date e Guid: non possono contenere testo pericoloso
+      - pattern: int.Parse(...)
+      - pattern: long.Parse(...)
+      - pattern: decimal.Parse(...)
+      - pattern: double.Parse(...)
+      - pattern: Guid.Parse(...)
+      - pattern: DateTime.Parse(...)
+      - pattern: bool.Parse(...)
+      - pattern: Convert.ToInt32(...)
+      - pattern: Convert.ToInt64(...)
+      - pattern: Convert.ToDecimal(...)
+      - pattern: Convert.ToDateTime(...)
+      - pattern: Convert.ToBoolean(...)
+      - pattern: Regex.Escape(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: Regex.IsMatch($T, $X, ...)
+              - pattern: System.Text.RegularExpressions.Regex.IsMatch($T, $X, ...)
+              - pattern: Regex.Match($T, $X, ...)
+              - pattern: System.Text.RegularExpressions.Regex.Match($T, $X, ...)
+              - pattern: Regex.Matches($T, $X, ...)
+              - pattern: System.Text.RegularExpressions.Regex.Matches($T, $X, ...)
+              - pattern: Regex.Replace($T, $X, ...)
+              - pattern: System.Text.RegularExpressions.Regex.Replace($T, $X, ...)
+              - pattern: Regex.Split($T, $X, ...)
+              - pattern: System.Text.RegularExpressions.Regex.Split($T, $X, ...)
+              - pattern: new Regex($X, ...)
+              - pattern: new System.Text.RegularExpressions.Regex($X, ...)
+          - focus-metavariable: $X
+
+  # LOG: l'utente puo' scrivere righe false nei log
+  - id: csharp-log-injection
+    languages: [csharp]
+    mode: taint
+    message: >-
+      Input dell'utente scritto nei log senza togliere gli a capo: puo' creare righe false. Controllare anche
+      che nei log non finiscano password o dati personali.
+    severity: INFO
+    metadata:
+      category: security
+      cwe: ["CWE-117: Improper Output Neutralization for Logs"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: MEDIUM
+    pattern-sources:
+      # parametri della request (anche via HttpContext.Current.Request / this.Request)
+      - pattern: Request[...]
+      - pattern: $CTX.Request[...]
+      - patterns:
+          - pattern-either:
+              - pattern: Request.$PROP
+              - pattern: $CTX.Request.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(QueryString|Form|Params|Cookies|Headers|ServerVariables|RawUrl|Url|UrlReferrer|PathInfo|UserAgent|Path|FilePath|InputStream)$
+      # controlli WebForms: il valore arriva dal browser con il postback
+      - patterns:
+          - pattern: $CTRL.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(Text|Value|SelectedValue|SelectedItem)$
+          - metavariable-regex:
+              metavariable: $CTRL
+              # metavariable-regex confronta dall'INIZIO del testo: '.*\.' accetta anche un prefisso,
+              # cosi' oltre a txtNome.Text si riconosce this.txtNome.Text
+              regex: (^|.*\.)(txt|tb|hid|hf|hdn|ddl|cmb|cbo|rdb|rbl|chk|cbl|sel|lst|inp|input)[A-Z0-9_]
+      # controlli con QUALSIASI altro nome (es. NomeUtente.Text, Provincia.SelectedValue): si controlla in piu'.
+      # Esclusi solo i prefissi dei controlli che l'utente non compila (etichette, pulsanti, link).
+      # '.Value' resta limitato ai prefissi qui sopra: lo hanno anche oggetti che non sono controlli.
+      - patterns:
+          - pattern: $CTRL.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(Text|SelectedValue)$
+          - metavariable-regex:
+              metavariable: $CTRL
+              # (?!System$): 'System.Text' e' una libreria di .NET (System.Text.Encoding), non una casella di testo
+              regex: ^(?!System$)(?!(.*\.)?(lbl|label|lit|ltl|btn|lnk|hl|lb[A-Z]))
+      # parametri string delle action MVC / ASP.NET Core
+      - patterns:
+          - pattern-inside: |
+              class $CLS : $BASE { ... }
+          - metavariable-regex:
+              metavariable: $BASE
+              regex: (Controller|ControllerBase|ApiController)$
+          - pattern-inside: |
+              public $RET $ACTION(..., string $P, ...) { ... }
+          - pattern: $P
+    pattern-sanitizers:
+      # numeri, date e Guid: non possono contenere testo pericoloso
+      - pattern: int.Parse(...)
+      - pattern: long.Parse(...)
+      - pattern: decimal.Parse(...)
+      - pattern: double.Parse(...)
+      - pattern: Guid.Parse(...)
+      - pattern: DateTime.Parse(...)
+      - pattern: bool.Parse(...)
+      - pattern: Convert.ToInt32(...)
+      - pattern: Convert.ToInt64(...)
+      - pattern: Convert.ToDecimal(...)
+      - pattern: Convert.ToDateTime(...)
+      - pattern: Convert.ToBoolean(...)
+    pattern-sinks:
+      # solo variabili che si chiamano log, logger, _log, ... (log4net, NLog, Serilog, ILogger)
+      - patterns:
+          - pattern: $L.$M(...)
+          - metavariable-regex:
+              metavariable: $L
+              regex: (?i)^(.*\.)?_?(log|logger)$
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(Debug|Info|Information|Warn|Warning|Error|Fatal|Trace|LogDebug|LogInformation|LogWarning|LogError|LogCritical|LogTrace|DebugFormat|InfoFormat|WarnFormat|ErrorFormat)$
+
+  # EMAIL: HTML dell'utente dentro un messaggio
+  - id: csharp-email-html-injection
+    languages: [csharp]
+    mode: taint
+    message: >-
+      Input dell'utente inserito nel testo di una email: se e' in HTML si possono aggiungere link falsi.
+      Usare HttpUtility.HtmlEncode(...).
+    severity: INFO
+    metadata:
+      category: security
+      cwe: ["CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: MEDIUM
+    pattern-sources:
+      # parametri della request (anche via HttpContext.Current.Request / this.Request)
+      - pattern: Request[...]
+      - pattern: $CTX.Request[...]
+      - patterns:
+          - pattern-either:
+              - pattern: Request.$PROP
+              - pattern: $CTX.Request.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(QueryString|Form|Params|Cookies|Headers|ServerVariables|RawUrl|Url|UrlReferrer|PathInfo|UserAgent|Path|FilePath|InputStream)$
+      # controlli WebForms: il valore arriva dal browser con il postback
+      - patterns:
+          - pattern: $CTRL.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(Text|Value|SelectedValue|SelectedItem)$
+          - metavariable-regex:
+              metavariable: $CTRL
+              # metavariable-regex confronta dall'INIZIO del testo: '.*\.' accetta anche un prefisso,
+              # cosi' oltre a txtNome.Text si riconosce this.txtNome.Text
+              regex: (^|.*\.)(txt|tb|hid|hf|hdn|ddl|cmb|cbo|rdb|rbl|chk|cbl|sel|lst|inp|input)[A-Z0-9_]
+      # controlli con QUALSIASI altro nome (es. NomeUtente.Text, Provincia.SelectedValue): si controlla in piu'.
+      # Esclusi solo i prefissi dei controlli che l'utente non compila (etichette, pulsanti, link).
+      # '.Value' resta limitato ai prefissi qui sopra: lo hanno anche oggetti che non sono controlli.
+      - patterns:
+          - pattern: $CTRL.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(Text|SelectedValue)$
+          - metavariable-regex:
+              metavariable: $CTRL
+              # (?!System$): 'System.Text' e' una libreria di .NET (System.Text.Encoding), non una casella di testo
+              regex: ^(?!System$)(?!(.*\.)?(lbl|label|lit|ltl|btn|lnk|hl|lb[A-Z]))
+      # parametri string delle action MVC / ASP.NET Core
+      - patterns:
+          - pattern-inside: |
+              class $CLS : $BASE { ... }
+          - metavariable-regex:
+              metavariable: $BASE
+              regex: (Controller|ControllerBase|ApiController)$
+          - pattern-inside: |
+              public $RET $ACTION(..., string $P, ...) { ... }
+          - pattern: $P
+    pattern-sanitizers:
+      # numeri, date e Guid: non possono contenere testo pericoloso
+      - pattern: int.Parse(...)
+      - pattern: long.Parse(...)
+      - pattern: decimal.Parse(...)
+      - pattern: double.Parse(...)
+      - pattern: Guid.Parse(...)
+      - pattern: DateTime.Parse(...)
+      - pattern: bool.Parse(...)
+      - pattern: Convert.ToInt32(...)
+      - pattern: Convert.ToInt64(...)
+      - pattern: Convert.ToDecimal(...)
+      - pattern: Convert.ToDateTime(...)
+      - pattern: Convert.ToBoolean(...)
+      - pattern: $E.HtmlEncode(...)
+      - pattern: HtmlEncode(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $M.Body = $X
+          - focus-metavariable: $X
+
+  # ==================== PARTE B - CODICE INSICURO DI PER SE' ====================
+
+  # DESERIALIZZAZIONE INSICURA: puo' far eseguire codice sul server
+  - id: csharp-insecure-deserialization
+    languages: [csharp]
+    message: >-
+      Deserializzazione insicura: se i dati possono essere modificati da un utente, si puo' eseguire codice sul server.
+      Usare JSON senza TypeNameHandling.
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: ["CWE-502: Deserialization of Untrusted Data"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+    pattern-either:
+      # formati che ricostruiscono qualsiasi tipo di oggetto
+      - pattern: new BinaryFormatter(...)
+      - pattern: new System.Runtime.Serialization.Formatters.Binary.BinaryFormatter(...)
+      - pattern: new LosFormatter(...)
+      - pattern: new System.Web.UI.LosFormatter(...)
+      - pattern: new ObjectStateFormatter(...)
+      - pattern: new System.Web.UI.ObjectStateFormatter(...)
+      - pattern: new NetDataContractSerializer(...)
+      - pattern: new SoapFormatter(...)
+      # JSON.NET che accetta il tipo scritto dentro i dati
+      - patterns:
+          - pattern: $A.$T
+          - metavariable-regex:
+              metavariable: $A
+              regex: ^(.*\.)?TypeNameHandling$
+          - metavariable-regex:
+              metavariable: $T
+              regex: ^(All|Auto|Objects|Arrays)$
+
+  # XXE: file XML che fanno leggere file del server
+  - id: csharp-xxe
+    languages: [csharp]
+    message: >-
+      XML letto con le entita' esterne attive (XXE): un file XML costruito apposta puo' leggere file del server.
+      Lasciare XmlResolver = null e DtdProcessing.Prohibit.
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: ["CWE-611: Improper Restriction of XML External Entity Reference"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+    pattern-either:
+      - pattern: $D.XmlResolver = new XmlUrlResolver(...)
+      - pattern: $D.XmlResolver = new System.Xml.XmlUrlResolver(...)
+      - pattern: $S.DtdProcessing = DtdProcessing.Parse
+      - pattern: $S.ProhibitDtd = false
+      - pattern: "new XmlReaderSettings { ..., DtdProcessing = DtdProcessing.Parse, ... }"
+
+  # CERTIFICATI NON CONTROLLATI: chiunque puo' intercettare la connessione
+  - id: csharp-tls-validation-disabled
+    languages: [csharp]
+    message: >-
+      Controllo del certificato HTTPS disattivato: la connessione puo' essere intercettata. Togliere questa riga.
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: ["CWE-295: Improper Certificate Validation"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+    pattern-either:
+      # funzione che risponde sempre 'true', scritta nei vari modi possibili
+      - pattern: $O.ServerCertificateValidationCallback = (...) => true
+      - pattern: $O.ServerCertificateValidationCallback += (...) => true
+      - pattern: '$O.ServerCertificateValidationCallback = delegate(...) { return true; }'
+      - pattern: '$O.ServerCertificateValidationCallback += delegate(...) { return true; }'
+      - pattern: '$O.ServerCertificateValidationCallback = delegate { return true; }'
+      - pattern: '$O.ServerCertificateValidationCallback += delegate { return true; }'
+      - pattern: $O.ServerCertificateCustomValidationCallback = (...) => true
+
+  # PROTOCOLLI HTTPS VECCHI
+  - id: csharp-tls-old-version
+    languages: [csharp]
+    message: >-
+      Versione vecchia e insicura di SSL/TLS. Usare almeno Tls12. Se la riga contiene anche Tls12, togliere le altre.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-327: Use of a Broken or Risky Cryptographic Algorithm"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: MEDIUM
+    pattern-either:
+      - pattern: SecurityProtocolType.Ssl3
+      - pattern: SecurityProtocolType.Tls
+      - pattern: SecurityProtocolType.Tls11
+
+  # HASH DEBOLI
+  - id: csharp-weak-hash
+    languages: [csharp]
+    message: >-
+      MD5 e SHA1 sono deboli. Per le password usare BCrypt o PBKDF2, per il resto SHA256.
+      Se serve solo a confrontare file si puo' ignorare.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-328: Use of Weak Hash"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: MEDIUM
+    pattern-either:
+      - pattern: MD5.Create(...)
+      - pattern: System.Security.Cryptography.MD5.Create(...)
+      - pattern: SHA1.Create(...)
+      - pattern: System.Security.Cryptography.SHA1.Create(...)
+      - pattern: new MD5CryptoServiceProvider(...)
+      - pattern: new System.Security.Cryptography.MD5CryptoServiceProvider(...)
+      - pattern: new SHA1CryptoServiceProvider(...)
+      - pattern: new System.Security.Cryptography.SHA1CryptoServiceProvider(...)
+      - pattern: new SHA1Managed(...)
+      - pattern: new System.Security.Cryptography.SHA1Managed(...)
+      - pattern: new HMACMD5(...)
+      - pattern: new System.Security.Cryptography.HMACMD5(...)
+
+  # CIFRATURA DEBOLE
+  - id: csharp-weak-cipher
+    languages: [csharp]
+    message: >-
+      Cifratura debole (DES, 3DES, RC2 o modalita' ECB). Usare AES in modalita' GCM, oppure CBC con IV casuale.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-327: Use of a Broken or Risky Cryptographic Algorithm"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: MEDIUM
+    pattern-either:
+      - pattern: new DESCryptoServiceProvider(...)
+      - pattern: new System.Security.Cryptography.DESCryptoServiceProvider(...)
+      - pattern: new TripleDESCryptoServiceProvider(...)
+      - pattern: new System.Security.Cryptography.TripleDESCryptoServiceProvider(...)
+      - pattern: new RC2CryptoServiceProvider(...)
+      - pattern: new System.Security.Cryptography.RC2CryptoServiceProvider(...)
+      - pattern: DES.Create(...)
+      - pattern: TripleDES.Create(...)
+      - pattern: RC2.Create(...)
+      - pattern: CipherMode.ECB
+
+  # CHIAVI DI CIFRATURA scritte nel codice
+  - id: csharp-hardcoded-crypto-key
+    languages: [csharp]
+    message: >-
+      Chiave o IV di cifratura scritti nel codice: chi legge il repo puo' decifrare i dati. Tenerli fuori dal codice.
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: ["CWE-321: Use of Hard-coded Cryptographic Key"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+    patterns:
+      - pattern-either:
+          - pattern: $A.Key = $E.GetBytes("...")
+          - pattern: $A.Key = Convert.FromBase64String("...")
+          - pattern: '$A.Key = new byte[] {...}'
+          - pattern: $A.IV = $E.GetBytes("...")
+          - pattern: $A.IV = Convert.FromBase64String("...")
+          - pattern: '$A.IV = new byte[] {...}'
+
+  # PASSWORD scritte nel codice
+  - id: csharp-hardcoded-password
+    languages: [csharp]
+    message: >-
+      Password o chiave segreta scritta nel codice. Spostarla nella configurazione protetta e cambiarla:
+      resta leggibile nella cronologia di git.
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: ["CWE-798: Use of Hard-coded Credentials"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+    patterns:
+      - pattern-either:
+          - pattern: $T $N = "$V";
+          - pattern: $N = "$V"
+          - pattern: $O.$N = "$V"
+      # il nome della variabile fa pensare a un segreto...
+      - metavariable-regex:
+          metavariable: $N
+          regex: (?i)^_?(\w*(password|passwd|apikey|api_key|apisecret|secretkey|clientsecret|privatekey|accesstoken)|pwd|psw)$
+      # ...e il valore non e' vuoto, non contiene spazi (sarebbe un messaggio) e non e' un nome di campo o una query
+      - metavariable-regex:
+          metavariable: $V
+          regex: ^(?!@)(?!(?i)(password|pwd|psw|token|string|null)$)[^\s<>{}]{6,}$
+
+  # NUMERI CASUALI PREVEDIBILI usati per codici segreti
+  - id: csharp-insecure-random
+    languages: [csharp]
+    message: >-
+      Random e' prevedibile: per password, token e codici OTP usare RandomNumberGenerator.
+      Se serve solo a mescolare domande o immagini si puo' ignorare.
+    severity: INFO
+    metadata:
+      category: security
+      cwe: ["CWE-338: Use of Cryptographically Weak Pseudo-Random Number Generator (PRNG)"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: MEDIUM
+    pattern-either:
+      - pattern: new Random(...)
+      - pattern: new System.Random(...)
+
+  # FILE CARICATI salvati col nome scelto dall'utente
+  - id: csharp-unrestricted-upload
+    languages: [csharp]
+    message: >-
+      File caricato salvato col nome originale: controllare l'ESTENSIONE con un elenco di quelle ammesse (un .aspx caricato
+      verrebbe eseguito dal server) e generare un nome nuovo. Se il controllo c'e' gia' si puo' ignorare.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-434: Unrestricted Upload of File with Dangerous Type"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: MEDIUM
+    patterns:
+      - pattern: $U.SaveAs($P, ...)
+      # controlla la riga del salvataggio: il nome del file caricato sta nel percorso (anche tramite variabile vicina)
+      - pattern-either:
+          - pattern: $U.SaveAs(<... $Y.FileName ...>, ...)
+          - pattern-inside: |
+              $V = <... $Y.FileName ...>;
+              ...
+              $U.SaveAs(<... $V ...>, ...);
+
+  # DETTAGLI DEGLI ERRORI mostrati all'utente
+  - id: csharp-error-details-exposed
+    languages: [csharp]
+    message: >-
+      Dettagli di un errore interno mostrati all'utente: possono rivelare percorsi, query e struttura del database.
+      Scriverli nel log e mostrare un messaggio generico.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-209: Generation of Error Message Containing Sensitive Information"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: MEDIUM
+    patterns:
+      - pattern-inside: |
+          try { ... } catch ($T $EX) { ... }
+      - pattern-either:
+          - pattern: Response.Write(<... $EX.ToString() ...>)
+          - pattern: $C.Response.Write(<... $EX.ToString() ...>)
+          - pattern: $L.Text = <... $EX.ToString() ...>
+          - pattern: Response.Write(<... $EX.Message ...>)
+          - pattern: $C.Response.Write(<... $EX.Message ...>)
+          - pattern: $L.Text = <... $EX.Message ...>
+          - pattern: Response.Write(<... $EX.StackTrace ...>)
+          - pattern: $C.Response.Write(<... $EX.StackTrace ...>)
+          - pattern: $L.Text = <... $EX.StackTrace ...>
+
+  # CORS aperto a tutti i siti
+  - id: csharp-cors-any-origin
+    languages: [csharp]
+    message: >-
+      Access-Control-Allow-Origin: * permette a qualsiasi sito di leggere le risposte. Indicare solo i siti ammessi.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-942: Permissive Cross-domain Policy with Untrusted Domains"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: MEDIUM
+    pattern-either:
+      - pattern: '$R.AddHeader("Access-Control-Allow-Origin", "*")'
+      - pattern: '$R.AppendHeader("Access-Control-Allow-Origin", "*")'
+      - pattern: '$R.Headers.Add("Access-Control-Allow-Origin", "*")'
+      - pattern: $B.AllowAnyOrigin()
+      - pattern: 'new EnableCorsAttribute("*", ...)'
+
+  # ZIP che scrivono fuori dalla cartella
+  - id: csharp-zip-slip
+    languages: [csharp]
+    message: >-
+      File estratto da uno zip col nome scritto nello zip: con '../' puo' finire in un'altra cartella.
+      Controllare che Path.GetFullPath(...) resti nella cartella prevista.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: MEDIUM
+    pattern-either:
+      - pattern: $E.ExtractToFile(<... $E.FullName ...>, ...)
+      - pattern: |
+          $V = <... $E.FullName ...>;
+          ...
+          $E.ExtractToFile($V, ...);

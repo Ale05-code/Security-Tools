@@ -1,0 +1,1337 @@
+# =================================================================================================
+#  TEMPLATE CENTRALE DELLA PIPELINE DI SICUREZZA (repo Security-Tools)
+# =================================================================================================
+# Questo file NON si lancia da solo: lo RICHIAMANO i progetti, come si fa con una funzione.
+#
+#   <progetto>/azure-pipelines.yml  (poche righe: QUANDO partire e con quali PARAMETRI)
+#          |  extends: azure-pipelines.yml@tools
+#          v
+#   questo file                     (COSA fare: tutti i job e gli step)
+#          |  scarica il progetto in 's' e Security-Tools in 'tools'
+#          v
+#   scansiona il progetto usando script e regole di Security-Tools
+#
+# 'tools' e' il nome con cui il progetto deve dichiarare questo repo (resources > repositories).
+# NON cambiarlo: lo usano gli step 'checkout: tools' qui sotto.
+# File da mettere nel progetto e spiegazione: TEMPLATE.md
+# =================================================================================================
+
+# RIASSUNTO: COSA FA OGNI TOOL, PASSO PER PASSO
+
+# TOOL          QUANDO    COSA FA, PASSO PER PASSO                                    REPORT
+# ------------  --------  ----------------------------------------------------------  -------------------------------
+# Semgrep       PR        1. Legge i file sorgente e ne costruisce l'albero           semgrep.sarif
+#  (SAST)                    sintattico (AST): non cerca semplice testo.
+#                         2. Confronta il codice con regole che descrivono pattern
+#                            vulnerabili per ogni linguaggio
+#                         3. Per ogni match registra file, riga, regola e gravita'.
+#                         4. Scrive tutto nel SARIF.
+#                         => Trova i bug di sicurezza nel codice SCRITTO DA NOI,
+#                            non quelli delle librerie.
+#
+# Gitleaks      PR        1. Scansiona i file (nelle PR solo quelli modificati)       gitleaks.sarif
+#  (segreti)                 cercando stringhe simili a segreti.
+#                         2. Usa due tecniche:
+#                            - REGEX per formati noti (chiavi AWS, token GitHub,
+#                              -----BEGIN PRIVATE KEY-----, connection string);
+#                            - ENTROPIA: una stringa molto "casuale" e'
+#                              probabilmente una chiave.
+#                         3. Scrive i risultati nel SARIF.
+#                         4. Se trova un segreto e bloccaPrSuSegreti e' attivo,
+#                            fa FALLIRE la PR: il segreto non arriva sul main.
+#
+# Checkov       PR        COSA E': controlla che i file di configurazione             checkov/results_sarif.sarif
+#  (IaC)                  dell'INFRASTRUTTURA siano impostati in modo SICURO.
+#                         Stesso principio di Hadolint (legge il testo, non
+#                         esegue niente) ma su file diversi: Kubernetes,
+#                         Terraform, Azure Pipelines (parametro checkovFrameworks).
+#                         1. Cerca i file di quei framework (nelle PR solo quelli
+#                            modificati).
+#                         2. Li interpreta come configurazione 
+#                         3. Applica centinaia di policy di sicurezza, es.:
+#                            - Kubernetes: container privileged: true, niente
+#                              limiti CPU/RAM, container che gira come root;
+#                            - Terraform: storage pubblico, porta 22/3389 aperta
+#                              a tutto internet (0.0.0.0/0), DB senza cifratura;
+#                            - Azure Pipelines: segreti scritti in chiaro, script
+#                              scaricati da internet ed eseguiti senza controlli.
+#                         4. Scrive i risultati nel SARIF.
+#                         => Guarda soprattutto la SICUREZZA (cose aperte,
+#                            privilegi, cifratura). I Dockerfile NON li controlla:
+#                            li lascia a Hadolint
+#
+# Hadolint      PR        COSA E': controlla che il DOCKERFILE sia SCRITTO BENE       hadolint-<percorso>.sarif
+#  (Dockerfile)           (la "ricetta" dell'immagine). Legge solo il testo:
+#                         non costruisce l'immagine e non avvia niente.
+#                         1. Parte solo se c'e' almeno un Dockerfile (nelle PR
+#                            solo quelli modificati).
+#                         2. Analizza il Dockerfile istruzione per istruzione, es.:
+#                            FROM con tag 'latest' (ogni build puo' essere
+#                            diversa), apt-get install senza versioni fissate,
+#                            cache apt non pulita, ADD invece di COPY, nessun
+#                            USER (il container gira come root).
+#                         3. Passa i comandi dentro RUN a ShellCheck, che trova
+#                            errori negli script bash.
+#                         4. Genera un SARIF per ogni Dockerfile trovato.
+#                         => Guarda sicurezza E buone pratiche. E' l'unico
+#                            controllo sui Dockerfile della pipeline.
+#
+# Trivy fs      MENSILE   1. Scarica il database CVE di Trivy (la parte PESANTE);     trivy-fs-mensile-report.json
+#  (mensile)                 resta in cache in TRIVY_CACHE_DIR.                       + trivy-fs-mensile.sarif
+#                         2. Scanner 'vuln': cerca i file di dipendenze di            (copia SARIF per la scheda Scans)
+#                            QUALSIASI linguaggio (requirements*.txt,
+#                            package-lock.json, NuGet, pom.xml, go.mod...) e
+#                            confronta le versioni con il DB: librerie con
+#                            vulnerabilita' note (CVE).
+#                         3. Scanner 'license': legge le licenze delle librerie e
+#                            segnala quelle problematiche
+#                         4. Produce il report JSON + copia SARIF (trivy convert,
+#                            senza rifare la scansione).
+#
+# Trivy image   MENSILE   COSA E': controlla cosa c'e' DENTRO l'IMMAGINE costruita    trivy-image-report.json
+#                         dal Dockerfile. Non avvia il container: apre l'immagine e   + trivy-image.sarif (copia SARIF per la scheda Scans)
+#                         ne elenca il contenuto.
+#                         1. Parte solo se c'e' un Dockerfile e Docker 
+#                         2. COSTRUISCE l'immagine (docker build).
+#                         3. Ispeziona i layer dell'immagine finale ed elenca i
+#                            pacchetti di sistema (apk/dpkg/rpm: openssl, glibc,
+#                            zlib, curl...) e le librerie applicative installate.
+#                         4. Li confronta con il DB CVE gia' scaricato da Trivy fs
+#                         5. Produce il report JSON + copia SARIF, poi cancella
+#                            l'immagine temporanea.
+#
+# OWASP ZAP     MENSILE   1. Legge i target da security/zap/zap-targets.txt           zap-*-report-<nome>.json/.html
+#  (DAST)                    (se il file e' vuoto non parte).
+#                         2. Si collega all'applicazione GIA' IN ESECUZIONE
+#                            all'URL indicato.
+#                         3. Scopre gli endpoint
+#                         4. Fa due tipi di analisi:
+#                            - PASSIVA (baseline e API): osserva le risposte e
+#                              segnala header mancanti, cookie senza Secure/HttpOnly,
+#                              errori che rivelano dettagli interni;
+#                            - ATTIVA (solo API Scan): invia richieste malevole
+#                              (SQL injection, XSS, path traversal) e osserva
+#                              come risponde l'applicazione.
+#                         5. Produce un report JSON + HTML per ogni target.
+#                         => Unico test "dall'esterno", a runtime. Puntarlo su un
+#                            ambiente di TEST, mai su produzione: la scansione
+#                            attiva puo' sporcare i dati.
+#
+# COSA COPRE CIASCUN TOOL
+# ---------------------------------------------------------------
+# Codice scritto da noi            -> Semgrep
+# Segreti nei file                 -> Gitleaks
+# Configurazione infrastruttura    -> Checkov (Kubernetes, Terraform, Azure Pipelines)
+# Come e' scritto il Dockerfile    -> Hadolint
+# Librerie di terze parti + licenze -> Trivy fs
+# Contenuto dell'immagine Docker   -> Trivy image
+# Applicazione in esecuzione       -> OWASP ZAP
+
+#
+# QUANDO:  PR = Pull Request con modifiche a file di codice (Build validation su DevOps)
+#          MENSILE = primo giorno del mese alle 02:00 UTC (schedule)
+#          Run manuale = a scelta col parametro 'Tipo di scansione' (default: Leggera).
+#
+# I report finiscono in due artifact della run:
+#   - 'security-reports-light' (job leggero: PR / manuale Leggera)
+#   - 'security-reports-heavy' (job pesante: mensile / manuale Pesante)
+# Dove leggere i risultati senza scaricare nulla (estensioni da installare dal Marketplace):
+#   - scheda 'Scans' della run (estensione 'SARIF SAST Scans Tab'): tutti i report SARIF della run
+#     -> PR / Leggera: Semgrep, Gitleaks, Checkov, Hadolint
+#     -> mensile / Pesante: Trivy fs, Trivy image
+#     -> Completa: tutti quanti
+#     ZAP non produce SARIF: i suoi report restano solo in 'security-reports-heavy'.
+#   Ogni job pubblica i suoi SARIF ('sarif-light', 'sarif-heavy'); il job finale 'publish_sarif'
+#   li unisce nell'artifact 'CodeAnalysisLogs', l'unico che la scheda 'Scans' sa leggere.
+# Spiegazione dettagliata del funzionamento: funzionamento.md
+
+
+
+# DUE MODALITA' DI ESECUZIONE NELLA STESSA PIPELINE (per limitare RAM/CPU sull'agent PC-Ale):
+# - PULL REQUEST: parte SOLO se la PR modifica file di codice/IaC (Path filter della Build validation, vedi sotto).
+#   Esegue le scansioni LEGGERE legate al codice cambiato: Semgrep, Gitleaks, Checkov, Hadolint.
+#   Nelle PR ogni tool analizza SOLO i file modificati dalla PR (non tutto il repo).
+#   Lo stesso nelle run manuali 'Leggera' se si compila il parametro ramoConfronto (es. main):
+#   Semgrep con --baseline-commit, Gitleaks/Checkov/Hadolint con la lista dei file cambiati.
+# - SCHEDULE (primo giorno del mese alle 02:00 UTC): esegue le scansioni PESANTI, che dipendono da
+#   database di vulnerabilita' esterni o da ambienti deployati e non dalla singola PR:
+#   Trivy fs (vuln + license), Trivy image (docker build), OWASP ZAP.
+# - Run manuale da DevOps: si sceglie col parametro 'Tipo di scansione':
+#     Leggera = come una PR (sull'intero repo, oppure solo sui file cambiati se si compila ramoConfronto),
+#     Pesante = come il mensile, Completa = tutto.
+# Nessun avvio ad ogni push/commit (trigger: none).
+
+
+# --------------------------------------------
+#         PARAMETRI IN CIMA AL FILE SEMPRE
+#---------------------------------------------
+
+parameters:
+  - name: tipoScansione
+    displayName: 'Tipo di scansione (solo per i run manuali; PR e mensile la ignorano)'
+    type: string
+    default: 'Leggera'
+    values:
+      - 'Leggera'   # come una PR: Semgrep, Gitleaks, Checkov, Hadolint - fa solo primo job
+      - 'Pesante'   # come il mensile: Trivy vuln+license, Trivy image, ZAP - fa il job pesante
+      - 'Completa'  # tutto - tutti i job assieme
+  - name: ramoConfronto
+    displayName: 'Run manuale Leggera: ramo con cui confrontare (es. main) per controllare SOLO i file cambiati. Vuoto = tutto il repo'
+    type: string
+    # Solo per le run MANUALI (nelle PR il confronto col ramo di destinazione e' automatico).
+    # Esempio: lancio la pipeline a mano sul mio ramo e scrivo 'main' -> Semgrep, Gitleaks, Checkov e
+    # Hadolint controllano solo i file che il mio ramo ha cambiato rispetto a main (come farebbe la PR).
+    # Il valore ' ' (uno spazio) e' il "vuoto": DevOps non accetta parametri stringa del tutto vuoti.
+    default: ' '
+  - name: bloccaPrSuSegreti
+    displayName: 'Blocca la PR se Gitleaks trova segreti'
+    type: boolean
+    default: false # true se la PR fallisce se ce un segreto (la build validation devee esere Required), flase come rpima il segreto viene messo nel report e la PR passa
+  - name: scanJobs  
+    displayName: 'Processi paralleli Semgrep/Trivy (meno = meno RAM, però più lento)'
+    type: number
+    default: 1
+  - name: semgrepConfig
+    displayName: 'Regole Semgrep, separate da ; (es. p/csharp;p/python;p/javascript oppure auto)'
+    type: string
+    default: 'p/default;p/c;p/csharp;p/javascript;p/typescript'    
+    # p/default è un set generico di semgrep pe le metriche dei principali linguaggi https://semgrep.dev/p/default
+    # se qaalcuni linguaggi hanno poche meetriche basta agiungerle
+  - name: semgrepRegoleCustom
+    displayName: 'Cartella con le regole Semgrep scritte da noi (vuoto = non usarle)'
+    type: string
+    # Percorso dentro SECURITY-TOOLS (non dentro il progetto): le regole sono uguali per tutti.
+    default: 'security/semgrep-rules'
+    # Regole che il registry NON ha: XSS in C# (Response.Write, Label.Text, RegisterStartupScript, ...)
+    # e configurazioni insicure WebForms (ValidateRequest="false", ...). Si aggiungono a semgrepConfig
+    # in tutti gli step Semgrep. Se la cartella non esiste vengono semplicemente saltate.
+  - name: semgrepMaxMemoryMb
+    displayName: 'Memoria max per processo Semgrep in MB (0 = nessun limite; se > 0 i file oltre il limite vengono SALTATI)'
+    type: number
+    default: 0 # se il file che sta analllizando supera il limite di meomotia, semgrep lo interrompe subito
+  - name: excludeDirs
+    displayName: 'Cartelle da escludere dalle scansioni, separate da ; (vuoto = scansiona tutto)'
+    type: string
+    # librerie di terze e output di build: non è codice nostro e rallenta molto Semgrep
+    default: 'node_modules;wwwroot/lib;lib;bin;obj;dist;packages;roslyn;CKEditor;CKeditorDemo;Js'
+  - name: semgrepTimeoutMinutes
+    displayName: 'Tempo massimo per Semgrep in minuti (oltre viene interrotto e la pipeline prosegue)'
+    type: number
+    default: 15
+  - name: analizzaWebForms
+    displayName: 'Se trova pagine WebForms (.aspx/.ascx/.master/.ashx/.asmx) le converte in C# e le analizza con Semgrep'
+    type: boolean
+    default: true
+    # Semgrep riconosce il linguaggio dall'estensione: le .aspx le SALTA senza avvisare.
+    # Lo step converte il C# delle pagine in file .cs (script security/aspx_to_cs.py) in una
+    # cartella temporanea e ci lancia Semgrep. Se il repo non ha pagine WebForms lo step non fa nulla.
+  - name: trivyScannersMensile
+    displayName: 'Scanner Trivy nel run mensile (pesanti: togliere license per risparmiare RAM)'
+    type: string
+    default: 'vuln,license'
+    # su tutti i file vengono eseguiti questi tipi di controllo:
+    #       vulnv: vulnerabilità note cve nelle librerie note
+    #       misconfig: configurazioni di dockerfile, kubernetes e terraform
+    #       secret: password, token e chiave varie
+    #       license: licenze delle librerie --> consuma un botto di ram
+  - name: runCheckov
+    displayName: 'Esegui Checkov (IaC)'
+    type: boolean
+    default: true
+  - name: checkovFrameworks
+    displayName: 'Framework Checkov da analizzare, separati da ; '
+    type: string
+    default: 'kubernetes;terraform;azure_pipelines'    # elenco dei framwrok che vengono analizzari 'dockerfile' tolto apposta
+  - name: runDockerImageScan
+    displayName: 'Esegui build + scan immagine Docker (pesante)'
+    type: boolean
+    default: true
+  - name: zapTargetsFile
+    displayName: 'File con i target di OWASP ZAP (percorso relativo alla radice del PROGETTO)'
+    type: string
+    # Questo file resta nel PROGETTO, non in Security-Tools: ogni progetto ha i suoi siti e le sue API.
+    # Una riga per target: 'spec;<URL o percorso della spec OpenAPI>' oppure 'url;<URL del sito>'.
+    # Per cambiare cosa analizza ZAP si modifica il file, non la pipeline. Spiegazione: security/zap/zap-targets.txt
+    default: 'security/zap/zap-targets.txt'
+  - name: poolAgent
+    displayName: 'Pool di agent su cui gira la pipeline'
+    type: string
+    # Un progetto che usa un altro agent passa qui il nome del suo pool, senza toccare il template.
+    default: 'PC-Ale'
+
+# -------------------------------------------
+#       QUANDO PARTE LA PIPELINE
+# -------------------------------------------
+# Qui NON ci sono 'trigger', 'pr' e 'schedules': in un template non si possono usare.
+# Quando partire lo decide ogni progetto nel suo azure-pipelines.yml (vedi TEMPLATE.md).
+# Anche il pool non e' qui in cima: e' scritto dentro ogni job e si cambia col parametro poolAgent.
+
+# Target di OWASP ZAP: NON sono variabili, si leggono dal file del parametro zapTargetsFile
+# (default security/zap/zap-targets.txt), una riga per target:
+#   - spec;<URL o percorso nel repo della spec OpenAPI/Swagger> -> ZAP API Scan (attivo), un report per spec
+#   - url;<URL del sito/servizio>                              -> ZAP Baseline Scan (passivo), un report per URL
+# Se il file manca o non contiene target lo step ZAP viene saltato con un avviso: la pipeline resta generica
+# e utilizzabile anche da progetti che non espongono API
+
+# STAGE UNICO: fa da contenitore. Serve per dichiarare nel template le variabili comuni a tutti i job.
+stages:
+  - stage: security_scan
+    displayName: 'Scansioni di sicurezza'
+    variables:
+      # Decidono quali gruppi di step partono (valgono 'True' o 'False'):
+      # - PR        -> solo leggera
+      # - Schedule  -> solo pesante
+      # - Manuale   -> secondo il parametro tipoScansione
+      - name: RUN_LIGHT
+        value: $[ or(eq(variables['Build.Reason'], 'PullRequest'), and(eq(variables['Build.Reason'], 'Manual'), ne('${{ parameters.tipoScansione }}', 'Pesante'))) ]    # parte solo o con PR o se scelgo leggera
+      - name: RUN_HEAVY
+        value: $[ or(eq(variables['Build.Reason'], 'Schedule'), and(eq(variables['Build.Reason'], 'Manual'), ne('${{ parameters.tipoScansione }}', 'Leggera'))) ]
+      # Queste due variabili fanno da "messaggio" tra gli step del job leggero.
+      # I valori qui sotto sono quelli di PARTENZA; lo step 'Setup - File modificati nella PR'
+      # li sovrascrive SOLO quando la pipeline è partita da una Pull Request, oppure in una run manuale
+      # con il parametro ramoConfronto compilato (es. 'main').
+  
+      # Come funziona:
+      #   1. Nella PR Azure scarica il codice com'è DOPO il merge e com'era PRIMA (fetchDepth: 2).
+      #   2. Lo step di setup chiede a git quali file sono cambiati (git diff HEAD^1 HEAD),
+      #      scrive l'elenco in un file temporaneo e imposta:
+      #        PR_DIFF_MODE     = 'True'  -> "interruttore acceso"
+      #        PR_CHANGED_FILES = percorso del file con l'elenco (un file per riga)
+      #   3. Semgrep, Gitleaks, Checkov e Hadolint guardano PR_DIFF_MODE:
+      #        'True'  -> controllano SOLO i file modificati dalla PR (molto piu' veloce)
+      #        'False' -> controllano TUTTO il repo
+  
+      # Run manuale (senza ramoConfronto) o mensile: l'interruttore resta 'False' e si controlla tutto.
+      # Il file con l'elenco sta nella cartella temporanea dell'agent e viene cancellato a fine run.
+      # Valgono solo nel job leggero: il job pesante controlla sempre tutto il repo.
+
+      - name: PR_DIFF_MODE
+        value: 'False'
+      - name: PR_CHANGED_FILES
+        value: ''
+      # Commit da cui partire per il confronto (lo usa Semgrep con --baseline-commit):
+      #   - PR: HEAD^1 (punta del ramo di destinazione)
+      #   - run manuale con ramoConfronto: il punto in cui il mio ramo si e' staccato da quel ramo (merge-base)
+      - name: DIFF_BASE
+        value: ''
+      # Cartelle persistenti sull'agent per evitare download ripetuti di binari e DB CVE
+      # Con UN solo agent va bene Agent.WorkFolder. Se un giorno si aggiunge un secondo agent sullo
+      # stesso PC, mettere qui un percorso assoluto comune (es. /home/utente/.security-cache): ogni agent
+      # ha il suo WorkFolder e altrimenti la cache (DB Trivy, venv, binari) verrebbe scaricata due volte.
+      - name: TOOLS_CACHE_DIR
+        value: '$(Agent.WorkFolder)/_security_tools_cache'
+      - name: TRIVY_CACHE_DIR
+        value: '$(Agent.WorkFolder)/_trivy_db_cache'
+      # Cartella in cui viene scaricato Security-Tools (vedi 'checkout: tools' nei job).
+      # Sull'agent ogni pipeline ha la sua cartella (Agent.BuildDirectory), che diventa cosi':
+      #   <Agent.BuildDirectory>/s      -> il PROGETTO da controllare (gli script partono da qui)
+      #   <Agent.BuildDirectory>/tools  -> SECURITY-TOOLS: script, regole Semgrep, hook di ZAP
+      - name: TOOLS_DIR
+        value: '$(Agent.BuildDirectory)/tools'
+
+
+    # -------------------------------
+    #         JOBS DELLA PIPELINE
+    # -------------------------------
+    # NOTA MULTI-PIATTAFORMA: la pipeline funziona sia su agent Linux che Windows.
+    # - Su Linux, se 'pwsh' (PowerShell) non c'è, viene scaricato nella cartella temp della build
+    #   (niente sudo, niente installazioni sul PC).
+    # - I binari (Trivy, Gitleaks, Hadolint) vengono scaricati nella versione giusta per il sistema.
+
+    # I due job pesanti sono UNITI in uno solo: stesso lavoro, meno tempo perso.
+    # Ogni step ha comunque il suo timeout.
+    jobs:
+
+      # JOB 1: SAST, SECRETS E IAC (SCANSIONI LEGGERE - PR / MANUALE Leggera o Completa)
+      # Ordine degli step:
+      #   1. Checkout                       scarica il progetto e Security-Tools
+      #   2. Setup - PowerShell             (solo Linux) prepara pwsh, usato da tutti gli step successivi
+      #   3. Setup - File modificati        decide se controllare tutto il repo o solo i file cambiati
+      #   4. Setup - Venv                   prepara Python con Semgrep e Checkov (in cache)
+      #   5. SAST - Semgrep                 analisi del codice sorgente
+      #   6. SAST - Semgrep (WebForms)      analisi del codice dentro le pagine .aspx (tradotte in C#)
+      #   7. IaC - Checkov                  configurazioni dell'infrastruttura
+      #   8. Hadolint                       Dockerfile
+      #   9. Gitleaks                       
+      #  10. Raccogli + Pubblica            report SARIF e artifact
+      # Quasi tutti gli step hanno continueOnError: true -> se uno strumento si rompe la pipeline NON si
+      # ferma: lo step diventa arancione (warning) e gli altri continuano.
+
+      - job: light_security_scan
+        displayName: 'SAST, Secrets & IaC (Leggera)'
+        # Su quale agent gira il job (parametro poolAgent, default PC-Ale)
+        pool:
+          name: ${{ parameters.poolAgent }}
+        # Parte solo se RUN_LIGHT = 'True' (PR, oppure run manuale non 'Pesante'): vedi le variabili in alto
+        condition: eq(variables['RUN_LIGHT'], 'True')
+        # Tempo massimo per TUTTO il job: oltre viene interrotto
+        timeoutInMinutes: 45
+        steps:
+          # ---------------------------------------------------------------------------------------------
+          # STEP 1 - CHECKOUT: scarica il codice del progetto e quello di Security-Tools
+          # ---------------------------------------------------------------------------------------------
+          - checkout: self
+            # 'self' = il repo del PROGETTO che ha richiamato il template, non Security-Tools.
+            # 'path: s' lo mette nella cartella di lavoro standard. Serve perche' i repo scaricati sono due:
+            # senza, Azure lo metterebbe in s/<nome repo> e i percorsi degli script non tornerebbero.
+            path: s
+            # cancella i file rimasti dalla run precedente: si parte sempre da una cartella pulita
+            clean: true
+            # scarica solo dalla repo gli utilmi due commimit anziche scaricare l intera cronologia del porgetto (come succedeva con depth: 0)
+            # Nelle PR Azure fa il checkout del commit di MERGE (PR + ramo di destinazione):
+            # con depth 2 abbiamo gia' HEAD^1 = punta del ramo di destinazione, e basta per sapere cosa cambia la PR.
+            fetchDepth: 2
+            # niente tag, file LFS e sottomoduli: non servono alle scansioni e rallenterebbero il download
+            fetchTags: false
+            lfs: false
+            submodules: false
+            # Lascia a git le credenziali per tutta la durata del job: servono allo step 'Setup - File modificati'
+            # per scaricare il ramo di confronto (parametro ramoConfronto) con 'git fetch'. Vengono tolte a fine job.
+            persistCredentials: true
+
+          # Secondo checkout: scarica anche SECURITY-TOOLS, nella cartella 'tools' accanto al progetto.
+          # 'tools' e' il repo dichiarato dal progetto in resources > repositories; il ramo e' quello scritto li' in 'ref'.
+          # Se manca il permesso di lettura su Security-Tools la run si ferma qui.
+          - checkout: tools
+            path: tools
+            clean: true
+            fetchDepth: 1         # basta l'ultima versione, la cronologia non serve
+            fetchTags: false
+            lfs: false
+            submodules: false
+
+          # ---------------------------------------------------------------------------------------------
+          # STEP 2 - SETUP POWERSHELL (solo su agent Linux)
+          # Tutti gli step successivi sono script PowerShell ('- powershell:'), cosi' la stessa pipeline
+          # funziona sia su Linux che su Windows. Su Windows PowerShell c'e' gia'; su Linux potrebbe mancare:
+          # questo step lo scarica UNA volta nella cache dell'agent, senza sudo e senza installare nulla.
+          # ---------------------------------------------------------------------------------------------
+          - bash: |
+              # Se pwsh e' gia' installato sul PC non c'e' niente da fare
+              if command -v pwsh >/dev/null 2>&1; then exit 0; fi
+              # Versione di PowerShell da usare e cartella della cache dove tenerla
+              V="7.4.6"
+              D="$(TOOLS_CACHE_DIR)/pwsh-$V"
+              # Se non e' ancora nella cache: scarica l'archivio da GitHub e lo estrae nella cartella
+              if [ ! -x "$D/pwsh" ]; then
+                mkdir -p "$D"
+                curl -sSL "https://github.com/PowerShell/PowerShell/releases/download/v$V/powershell-$V-linux-x64.tar.gz" | tar -xz -C "$D"
+                chmod +x "$D/pwsh"
+              fi
+              # Aggiunge la cartella al PATH degli step successivi (cosi' 'powershell:' trova pwsh)
+              echo "##vso[task.prependpath]$D"
+              # Evita che pwsh fallisca sui PC senza le librerie ICU (lingue/formati internazionali)
+              echo "##vso[task.setvariable variable=DOTNET_SYSTEM_GLOBALIZATION_INVARIANT]1"
+            displayName: 'Setup - PowerShell (cached)'
+            # Gira solo se gli step prima sono andati bene E l'agent e' Linux
+            condition: and(succeeded(), eq(variables['Agent.OS'], 'Linux'))
+
+          # ---------------------------------------------------------------------------------------------
+          # STEP 3 - FILE MODIFICATI
+          # ---------------------------------------------------------------------------------------------
+          # Lista dei file modificati, calcolata UNA volta e usata da Semgrep, Gitleaks, Checkov e Hadolint.
+          # Due casi in cui si controllano SOLO i file modificati:
+          #   - PR: confronto automatico con il ramo di destinazione (HEAD^1 del commit di merge);
+          #   - run manuale con il parametro ramoConfronto (es. 'main'): confronto con quel ramo, partendo dal
+          #     punto in cui il ramo attuale si e' staccato (merge-base), cosi' le modifiche fatte nel frattempo
+          #     su main non vengono contate come "mie".
+          # In tutti gli altri casi PR_DIFF_MODE resta 'False' e si scansiona tutto il repo.
+          # Se qualcosa va storto (commit non trovato, ramo inesistente) si scansiona tutto, per sicurezza.
+          # Risultato: imposta le variabili PR_CHANGED_FILES, DIFF_BASE e PR_DIFF_MODE per gli step successivi.
+          - powershell: |
+              # $base = commit con cui confrontare. Resta vuoto se si scansiona tutto il repo.
+              $base = $null
+
+              # Valore del parametro ramoConfronto (il default ' ' diventa '' grazie a Trim)
+              $ramo = "${{ parameters.ramoConfronto }}".Trim()
+
+              # CASO A - Pull Request
+              if ("$(Build.Reason)" -eq "PullRequest") {
+                # Nella PR Azure scarica un commit di MERGE, che ha due "genitori": HEAD^1 (ramo di
+                # destinazione) e HEAD^2 (ramo della PR). Se HEAD^2 non esiste non e' un merge: si scansiona tutto.
+                git rev-parse --verify --quiet "HEAD^2" | Out-Null
+                if ($LASTEXITCODE -ne 0) { Write-Host "HEAD non e' un commit di merge: scansione completa del repo."; exit 0 }
+                # La base e' la punta del ramo di destinazione: le differenze da li' sono le modifiche della PR
+                $base = git rev-parse "HEAD^1"
+                Write-Host "PR: confronto con il ramo di destinazione."
+              
+              # CASO B - Run manuale con ramoConfronto compilato
+              } elseif ($ramo -ne '') {
+                Write-Host "Run manuale: confronto con il ramo '$ramo'."
+                # Scarica il ramo di confronto e un po' di cronologia di entrambi (200 commit) per trovare
+                # il punto in cui si sono separati. Se i rami si sono separati da piu' di 200 commit,
+                # aumentare il numero.
+                git fetch --no-tags --depth=200 origin "+refs/heads/${ramo}:refs/remotes/origin/${ramo}"
+                # Ramo inesistente -> avviso e scansione completa
+                if ($LASTEXITCODE -ne 0) { Write-Host "##vso[task.logissue type=warning]Ramo '$ramo' non trovato: scansione completa del repo."; exit 0 }
+                # Scarica piu' cronologia anche del ramo attuale (il checkout ne ha solo 2 commit)
+                git fetch --no-tags --depth=200 origin "+$(Build.SourceBranch):refs/remotes/origin/ramo-da-controllare"
+                # merge-base = ultimo commit in comune tra i due rami = punto in cui il mio ramo si e' staccato
+                $base = git merge-base "origin/$ramo" HEAD
+                if ($LASTEXITCODE -ne 0 -or -not $base) { Write-Host "##vso[task.logissue type=warning]Punto di separazione da '$ramo' non trovato: scansione completa del repo."; exit 0 }
+              
+              # CASO C - Tutto il resto (manuale senza ramoConfronto, mensile): si scansiona tutto
+              } else {
+                Write-Host "Run senza confronto: scansione completa del repo."
+                exit 0
+              }
+
+              # Cartelle da escludere (parametro excludeDirs, separate da ;) trasformate in una lista
+              $excl = @("${{ parameters.excludeDirs }}" -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+              # Funzione: $true se il percorso sta dentro una delle cartelle escluse (a qualsiasi livello)
+              function Test-Excluded($path) {
+                foreach ($d in $excl) {
+                  # regex: la cartella deve essere un pezzo intero del percorso (es. 'bin' esclude 'x/bin/y'
+                  # ma non 'x/binari/y'); accetta sia / che \ come separatore
+                  $pat = '(^|[\/])' + ([regex]::Escape($d) -replace '/', '[\/]') + '([\/]|$)'
+                  if ($path -match $pat) { return $true }
+                }
+                return $false
+              }
+
+              # Chiede a git l'elenco dei file cambiati tra la base e il commit attuale, poi toglie quelli esclusi.
+              # A = aggiunti, C = copiati, M = modificati, R = rinominati (i file cancellati non servono)
+              # core.quotepath=off: niente virgolette/escape sui nomi con caratteri accentati
+              $changed = @(git -c core.quotepath=off diff --name-only --diff-filter=ACMR $base HEAD |
+                Where-Object { $_ -and -not (Test-Excluded $_) })
+
+              # Scrive l'elenco (un file per riga) in un file temporaneo dell'agent e lo stampa nel log
+              $list = Join-Path "$(Agent.TempDirectory)" "pr-changed-files.txt"
+              ($changed -join "`n") | Set-Content -Path $list -Encoding utf8
+              Write-Host "File modificati (escluse le cartelle in excludeDirs): $($changed.Count)"
+              $changed | ForEach-Object { Write-Host "  $_" }
+
+              # Passa i risultati agli step successivi tramite variabili della pipeline:
+              #   PR_CHANGED_FILES = percorso del file con l'elenco
+              #   DIFF_BASE        = commit di confronto (per Semgrep --baseline-commit)
+              #   PR_DIFF_MODE     = True -> "controlla solo i file modificati"
+              Write-Host "##vso[task.setvariable variable=PR_CHANGED_FILES]$list"
+              Write-Host "##vso[task.setvariable variable=DIFF_BASE]$base"
+              Write-Host "##vso[task.setvariable variable=PR_DIFF_MODE]True"
+            displayName: 'Setup - File modificati nella PR'
+
+          # ---------------------------------------------------------------------------------------------
+          # STEP 4 - VENV PYTHON (Semgrep + Checkov)
+          # ---------------------------------------------------------------------------------------------
+          # Venv persistente per Semgrep e Checkov (evita pip install ad ogni run)
+          # Il marker .installed_ok fa si' che il venv non venga MAI aggiornato.
+          # Per aggiornare Semgrep/Checkov basta cambiare il nome (es. venv_light_v2): verra' ricreato da zero.
+          - powershell: |
+              # Su Windows i comandi e le cartelle del venv hanno nomi diversi che su Linux
+              $onWin = $env:OS -eq 'Windows_NT'
+              $venv = Join-Path "$(TOOLS_CACHE_DIR)" "venv_light_v1"    # nome venv
+              $py = if ($onWin) { "python" } else { "python3" }
+              $bin = if ($onWin) { Join-Path $venv "Scripts" } else { Join-Path $venv "bin" }
+              # File "segnaposto" che indica che il venv e' stato creato e installato fino in fondo
+              $marker = Join-Path $venv ".installed_ok"
+
+              if (-not (Test-Path $marker)) {
+                # PRIMA VOLTA: crea il venv e ci installa Semgrep e Checkov (qualche minuto)
+                Write-Host "Creazione venv persistente per Semgrep/Checkov..."
+                & $py -m venv $venv
+                $pyVenv = Join-Path $bin "python"
+                & $pyVenv -m pip install --upgrade pip
+                & $pyVenv -m pip install semgrep checkov
+                # Crea il segnaposto SOLO alla fine: se l'installazione si interrompe, alla run dopo si riprova
+                New-Item -ItemType File -Path $marker -Force | Out-Null
+              } else {
+                # RUN SUCCESSIVE: il venv c'e' gia', si usa cosi' com'e'
+                Write-Host "Venv persistente trovato in cache: skip pip install."
+              }
+              # Mette il venv in testa al PATH: negli step dopo 'semgrep', 'checkov' e 'python' sono quelli del venv
+              Write-Host "##vso[task.prependpath]$bin"
+            displayName: 'Setup - Venv SAST/IaC (cached)'
+
+          # ---------------------------------------------------------------------------------------------
+          # STEP 5 - SAST: SEMGREP SUL CODICE SORGENTE
+          # ---------------------------------------------------------------------------------------------
+          # SCAN PER CODICE (SAST): Semgrep con --baseline-comit nelle PR per scansioanre solo i fuile modificati
+          # Se SEMGREP_APP_TOKEN è impostato usa 'semgrep ci' (Semgrep Cloud),
+          # altrimenti 'semgrep scan' con le regole del parametro semgrepConfig (gratuito, senza account).
+          # Report: semgrep.sarif (+ semgrep-custom.sarif solo in modalita' Semgrep Cloud).
+          - powershell: |
+              # Cartelle escluse (excludeDirs) trasformate in opzioni --exclude=<cartella> per Semgrep
+              $excludeList = "${{ parameters.excludeDirs }}" -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' }
+              $excludeArgs = @(foreach ($dir in $excludeList) { "--exclude=$dir" })
+              # Esclude anche i file JavaScript minificati/compilati: non sono codice scritto da noi
+              $excludeArgs += @('--exclude=*.min.js', '--exclude=*.bundle.js', '--exclude=*.map')
+              # Limiti per non bloccarsi su file enormi o regole lente:
+              #   --timeout 30             massimo 30 secondi per regola su ogni file (con 8 i file enormi venivano saltati)
+              #   --timeout-threshold 2    dopo 2 timeout sullo stesso file, il file viene saltato
+              #   --max-target-bytes 1MB   i file piu' grandi di 1 MB vengono saltati
+              $limitArgs = @('--timeout', '30', '--timeout-threshold', '2', '--max-target-bytes', '1000000')
+              # report in formato SARIF: compare nella scheda "Scans" della run
+              $out = "$(Build.ArtifactStagingDirectory)/semgrep.sarif"
+
+              # Se si controllano solo i file modificati (PR, o run manuale con ramoConfronto), Semgrep confronta
+              # con il commit di partenza calcolato dallo step 'Setup - File modificati' (variabile DIFF_BASE):
+              # nella PR e' HEAD^1 (punta del ramo di destinazione), nella run manuale il punto di separazione dal ramo scelto.
+              # Con --baseline-commit Semgrep riporta SOLO i problemi NUOVI, non quelli che c'erano gia'.
+              $baselineArgs = @()
+              if ("$(PR_DIFF_MODE)" -eq "True") {
+                Write-Host "Scansione incrementale: uso --baseline-commit $(DIFF_BASE)."
+                $baselineArgs = @('--baseline-commit', '$(DIFF_BASE)')
+              }
+
+              # Regole dal parametro semgrepConfig. '--metrics off' evita l'invio di telemetria
+              # (ogni ruleset, es. p/csharp, diventa '--config p/csharp'; con 'auto' le metriche servono a Semgrep)
+              $configs = @("${{ parameters.semgrepConfig }}" -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+              $configArgs = @(foreach ($c in $configs) { '--config', $c })
+              $metricsArgs = if ($configs -contains 'auto') { @() } else { @('--metrics', 'off') }
+
+              # Regole custom (parametro semgrepRegoleCustom): XSS C# e configurazioni WebForms
+              # Se la cartella esiste si aggiunge come '--config <cartella>' (Semgrep carica tutti i .yml dentro)
+              $customRules = "${{ parameters.semgrepRegoleCustom }}".Trim()
+              $customArgs = @()
+              if ($customRules -ne '') {
+                # Le regole stanno in Security-Tools: il percorso del parametro parte dalla cartella TOOLS_DIR
+                $customRules = Join-Path "$(TOOLS_DIR)" $customRules
+                if (Test-Path -LiteralPath $customRules) { $customArgs = @('--config', $customRules) }
+                else { Write-Host "##vso[task.logissue type=warning]Regole Semgrep custom '$customRules' non trovate in Security-Tools: uso solo semgrepConfig." }
+              }
+
+              # Sceglie la modalita' in base al token di Semgrep Cloud.
+              # Se la variabile non e' definita Azure lascia il testo '$(SEMGREP_APP_TOKEN)': vale come "vuota".
+              $tok = $env:SEMGREP_APP_TOKEN
+              if ([string]::IsNullOrWhiteSpace($tok) -or $tok.StartsWith('$(')) {
+                # MODALITA' GRATUITA: semgrep scan con ruleset del registry + regole custom, in un'unica scansione
+                Remove-Item Env:SEMGREP_APP_TOKEN -ErrorAction SilentlyContinue
+                semgrep scan @configArgs @customArgs @metricsArgs --jobs ${{ parameters.scanJobs }} --max-memory ${{ parameters.semgrepMaxMemoryMb }} @limitArgs @excludeArgs @baselineArgs --sarif --output $out
+              } else {
+                # MODALITA' SEMGREP CLOUD: regole e risultati gestiti dalla piattaforma Semgrep.
+                # In modalita' PR il confronto si passa con la variabile SEMGREP_BASELINE_REF (non con --baseline-commit)
+                if ("$(PR_DIFF_MODE)" -eq "True") { $env:SEMGREP_BASELINE_REF = '$(DIFF_BASE)' }
+                # --pro-intrafile: analisi piu' profonda (segue i dati tra le funzioni dello stesso file)
+                semgrep ci --pro-intrafile --jobs ${{ parameters.scanJobs }} --max-memory ${{ parameters.semgrepMaxMemoryMb }} @limitArgs @excludeArgs --sarif --output $out
+                # 'semgrep ci' usa le regole configurate su Semgrep Cloud e non accetta --config:
+                # le regole custom girano in una scansione a parte, con report separato.
+                if ($customArgs.Count -gt 0) {
+                  Remove-Item Env:SEMGREP_APP_TOKEN -ErrorAction SilentlyContinue
+                  semgrep scan @customArgs --metrics off --jobs ${{ parameters.scanJobs }} --max-memory ${{ parameters.semgrepMaxMemoryMb }} @limitArgs @excludeArgs @baselineArgs --sarif --output "$(Build.ArtifactStagingDirectory)/semgrep-custom.sarif"
+                }
+              }
+            displayName: 'SAST - Semgrep'
+            # Oltre questo tempo Semgrep viene interrotto; con continueOnError la pipeline va avanti comunque
+            timeoutInMinutes: ${{ parameters.semgrepTimeoutMinutes }}
+            continueOnError: true
+            # Le variabili segrete arrivano allo script solo se mappate qui
+            env:
+              SEMGREP_APP_TOKEN: $(SEMGREP_APP_TOKEN)
+
+          # ---------------------------------------------------------------------------------------------
+          # STEP 6 - SAST: SEMGREP SULLE PAGINE WEBFORMS (.aspx)
+          # ---------------------------------------------------------------------------------------------
+          # SAST sulle pagine WebForms
+          # Semgrep NON analizza .aspx/.ascx/.master (estensione sconosciuta) e per i .ashx/.asmx non sa che sono C#.
+          # Qui le pagine vengono tradotte in file .cs (stessi numeri di riga dell'originale) in una cartella
+          # temporanea, come fa ASP.NET quando le compila: <script runat=server>, <% codice %>, <%= x %> e
+          # <%# x %> diventano C# (<%= x %> -> Response.Write(x);). Semgrep gira su quella cartella con le
+          # stesse regole dello step precedente, quindi valgono TUTTE le regole del registry (SQLi, command
+          # injection, path traversal, ...). Non coperte: le direttive <%@ Page %> (sono configurazione).
+          # Nel report il file si chiama <pagina>.aspx.cs: togliendo '.cs' si ha la pagina vera, riga uguale.
+          #   - repo senza pagine WebForms -> lo step finisce subito
+          #   - PR / ramoConfronto -> converte SOLO le pagine modificate (lista di PR_CHANGED_FILES)
+          #   - lo script salta le cartelle di excludeDirs
+          # Lo script security/aspx_to_cs.py (di Security-Tools) lo lancia QUESTO step in automatico: non va lanciato a mano.
+          # Report: semgrep-aspx.sarif (lo raccoglie da solo lo step 'Raccogli report SARIF').
+          # La riga '${{ if ... }}' sotto include lo step SOLO se il parametro analizzaWebForms e' true.
+          - ${{ if eq(parameters.analizzaWebForms, true) }}:
+            - powershell: |
+                # PASSO 1 - Lo script di traduzione si prende da Security-Tools, non dal progetto
+                $script = "$(TOOLS_DIR)/security/aspx_to_cs.py"
+                if (-not (Test-Path $script)) {
+                  Write-Host "##vso[task.logissue type=warning]Script $script non trovato in Security-Tools: analisi WebForms saltata."
+                  exit 0
+                }
+                # PASSO 2 - Se nel repo non c'e' nemmeno una pagina WebForms non c'e' niente da fare
+                $exts = @('*.aspx', '*.ascx', '*.master', '*.ashx', '*.asmx')
+                if (-not (Get-ChildItem -Recurse -File -Include $exts -ErrorAction SilentlyContinue | Select-Object -First 1)) {
+                  Write-Host "Nessuna pagina WebForms nel repo: skip."
+                  exit 0
+                }
+
+                # PASSO 3 - Cartella temporanea (vuota) dove finiranno i file .cs tradotti.
+                # E' nella cartella temp dell'agent: i file tradotti NON finiscono mai nel repo.
+                $outDir = Join-Path "$(Agent.TempDirectory)" "aspx-cs"
+                Remove-Item -Recurse -Force $outDir -ErrorAction SilentlyContinue
+                New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+
+                # PASSO 4 - Traduzione: aspx_to_cs.py <repo> <cartella_output> --exclude ... [--files elenco]
+                # In modalita' PR gli si passa l'elenco dei file modificati: traduce solo quelle pagine.
+                $convArgs = @('--exclude', "${{ parameters.excludeDirs }}")
+                if ("$(PR_DIFF_MODE)" -eq "True") { $convArgs += @('--files', "$(PR_CHANGED_FILES)") }
+                # 'python' e' quello del venv (aggiunto al PATH dallo step 'Setup - Venv SAST/IaC')
+                # -I: modalita' isolata, Python non carica moduli dalla cartella corrente
+                python -I $script . $outDir @convArgs
+
+                # PASSO 5 - Se nessuna pagina conteneva codice server (solo HTML) non c'e' niente da analizzare
+                if (-not (Get-ChildItem -Recurse -File $outDir | Select-Object -First 1)) {
+                  Write-Host "Nessuna pagina WebForms con codice server da analizzare: skip."
+                  exit 0
+                }
+
+                # PASSO 6 - Regole: le stesse dello step Semgrep principale (semgrepConfig)...
+                $configs = @("${{ parameters.semgrepConfig }}" -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+                $configArgs = @(foreach ($c in $configs) { '--config', $c })
+                # ...piu' le regole custom (XSS in C#) di Security-Tools: percorso ASSOLUTO (TOOLS_DIR lo e' gia'),
+                # perche' Semgrep gira dentro la cartella temporanea
+                $customRules = "${{ parameters.semgrepRegoleCustom }}".Trim()
+                if ($customRules -ne '') {
+                  $customRules = Join-Path "$(TOOLS_DIR)" $customRules
+                  if (Test-Path -LiteralPath $customRules) { $configArgs += @('--config', $customRules) }
+                  else { Write-Host "##vso[task.logissue type=warning]Regole Semgrep custom '$customRules' non trovate in Security-Tools: uso solo semgrepConfig." }
+                }
+                # Telemetria spenta, limiti uguali allo step principale, report separato
+                $metricsArgs = if ($configs -contains 'auto') { @() } else { @('--metrics', 'off') }
+                $limitArgs = @('--timeout', '30', '--timeout-threshold', '2', '--max-target-bytes', '1000000')
+                $out = "$(Build.ArtifactStagingDirectory)/semgrep-aspx.sarif"
+
+                # PASSO 7 - Scansione della cartella con i .cs tradotti, poi pulizia (anche se Semgrep fallisce)
+                # --no-git-ignore: la cartella temporanea non e' un repo git (senza, Semgrep potrebbe non vedere i file)
+                Push-Location $outDir
+                try {
+                  semgrep scan @configArgs @metricsArgs --no-git-ignore --jobs ${{ parameters.scanJobs }} --max-memory ${{ parameters.semgrepMaxMemoryMb }} @limitArgs --sarif --output $out .
+                } finally {
+                  # 'finally' gira sempre: torna alla cartella del repo e cancella i file tradotti
+                  Pop-Location
+                  Remove-Item -Recurse -Force $outDir -ErrorAction SilentlyContinue
+                }
+              displayName: 'SAST - Semgrep (pagine WebForms .aspx)'
+              timeoutInMinutes: ${{ parameters.semgrepTimeoutMinutes }}
+              continueOnError: true
+
+          # ---------------------------------------------------------------------------------------------
+          # STEP 7 - IAC: CHECKOV (configurazioni dell'infrastruttura)
+          # ---------------------------------------------------------------------------------------------
+          # Checkov
+          # NON controlla i Dockerfile (framework 'dockerfile' tolto da checkovFrameworks): ci pensa Hadolint.
+          # Nelle PR analizza solo i file IaC modificati (-f file1 -f file2...); se la PR non tocca
+          # file IaC lo step finisce subito. --skip-download: non scarica nulla dalla piattaforma Prisma Cloud.
+          # --output-file-path è una CARTELLA per Checkov: prima veniva creata una cartella chiamata
+          # 'checkov-report.json'. Ora il report è in checkov/results_sarif.sarif.
+          # La riga '${{ if ... }}' include lo step SOLO se il parametro runCheckov e' true.
+          - ${{ if eq(parameters.runCheckov, true) }}:
+            - powershell: |
+                # Framework da controllare (parametro checkovFrameworks, es. kubernetes;terraform;azure_pipelines)
+                $frameworks = @("${{ parameters.checkovFrameworks }}" -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+                # Cartella del report e opzioni comuni:
+                #   --compact          log piu' corto (senza il codice di ogni problema)
+                #   --skip-download    non contatta la piattaforma Prisma Cloud
+                #   --framework ...    solo i framework scelti
+                #   --output sarif     report in formato SARIF (scheda Scans)
+                $outDir = "$(Build.ArtifactStagingDirectory)/checkov"
+                $commonArgs = @('--compact', '--skip-download', '--framework') + $frameworks + @('--output', 'sarif', '--output-file-path', $outDir)
+
+                if ("$(PR_DIFF_MODE)" -eq "True") {
+                  # MODALITA' PR: tra i file modificati tiene solo quelli che possono essere IaC
+                  # (.tf, .tfvars, .yml, .yaml, .json) e che esistono ancora
+                  $iacFiles = @(Get-Content "$(PR_CHANGED_FILES)" | Where-Object {
+                    $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) -and $_ -match '\.(tf|tfvars|ya?ml|json)$'
+                  })
+                  if ($iacFiles.Count -eq 0) { Write-Host "Nessun file IaC modificato nella PR: skip Checkov."; exit 0 }
+                  # Ogni file diventa '-f <file>': Checkov controlla solo quelli
+                  $fileArgs = @(foreach ($f in $iacFiles) { '-f', $f })
+                  checkov @fileArgs @commonArgs
+                } else {
+                  # MODALITA' COMPLETA: tutto il repo (-d .), saltando le cartelle di excludeDirs (--skip-path)
+                  $skipArgs = @("${{ parameters.excludeDirs }}" -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' } | ForEach-Object { '--skip-path', [regex]::Escape($_) })
+                  checkov -d . @skipArgs @commonArgs
+                }
+              displayName: 'IaC Scanning - Checkov'
+              timeoutInMinutes: 15
+              continueOnError: true
+
+          # ---------------------------------------------------------------------------------------------
+          # STEP 8 - HADOLINT (Dockerfile)
+          # ---------------------------------------------------------------------------------------------
+          # Hadolint con binario in cache
+          # Unico controllo sui Dockerfile (Checkov non li guarda piu').
+          # Nelle PR controlla solo i Dockerfile modificati. Il nome del report ora contiene il percorso
+          - powershell: |
+              # Cartelle escluse e funzione per riconoscerle (stessa logica dello step 'File modificati')
+              $excl = @("${{ parameters.excludeDirs }}" -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+              function Test-Excluded($path) {
+                foreach ($d in $excl) {
+                  $pat = '(^|[\/])' + ([regex]::Escape($d) -replace '/', '[\/]') + '([\/]|$)'
+                  if ($path -match $pat) { return $true }
+                }
+                return $false
+              }
+              # PASSO 1 - Quali Dockerfile controllare
+              if ("$(PR_DIFF_MODE)" -eq "True") {
+                # PR: solo i file modificati il cui nome inizia con 'Dockerfile' (Dockerfile, Dockerfile.prod...)
+                $dockerfiles = @(Get-Content "$(PR_CHANGED_FILES)" |
+                  Where-Object { $_ -and (Split-Path $_ -Leaf) -like 'Dockerfile*' -and (Test-Path -LiteralPath $_ -PathType Leaf) } |
+                  ForEach-Object { Get-Item -LiteralPath $_ })
+              } else {
+                # Completa: tutti i Dockerfile del repo, fuori dalle cartelle escluse
+                $dockerfiles = @(Get-ChildItem -Recurse -Filter "Dockerfile*" | Where-Object { -not (Test-Excluded $_.FullName) })
+              }
+              if ($dockerfiles.Count -eq 0) { Write-Host "Nessun Dockerfile da controllare: skip Hadolint."; exit 0 }
+
+              # PASSO 2 - Binario di Hadolint: scaricato da GitHub solo la prima volta, poi preso dalla cache
+              $onWin = $env:OS -eq 'Windows_NT'
+              $version = "2.12.0"
+              $dest = Join-Path "$(TOOLS_CACHE_DIR)" "hadolint-$version"
+              $exe = if ($onWin) { Join-Path $dest "hadolint.exe" } else { Join-Path $dest "hadolint" }
+
+              if (-not (Test-Path $exe)) {
+                New-Item -ItemType Directory -Force -Path $dest | Out-Null
+                $url = if ($onWin) { "https://github.com/hadolint/hadolint/releases/download/v$version/hadolint-Windows-x86_64.exe" } else { "https://github.com/hadolint/hadolint/releases/download/v$version/hadolint-Linux-x86_64" }
+                Invoke-WebRequest -Uri $url -OutFile $exe
+                # su Linux il file scaricato va reso eseguibile
+                if (-not $onWin) { chmod +x $exe }
+              }
+              # PASSO 3 - Un report SARIF per ogni Dockerfile. Il nome del report deriva dal percorso
+              # (es. src/api/Dockerfile -> hadolint-src_api_Dockerfile.sarif), cosi' due Dockerfile non si sovrascrivono
+              $root = (Get-Location).Path
+              foreach ($f in $dockerfiles) {
+                $rel = [System.IO.Path]::GetRelativePath($root, $f.FullName)
+                $safe = ($rel -replace '[^a-zA-Z0-9]+', '_').Trim('_')
+                & $exe $f.FullName -f sarif | Out-File "$(Build.ArtifactStagingDirectory)/hadolint-$safe.sarif" -Encoding utf8
+              }
+            displayName: 'Dockerfile Scanner - Hadolint'
+            timeoutInMinutes: 10
+            continueOnError: true
+
+          # ---------------------------------------------------------------------------------------------
+          # STEP 9 - GITLEAKS (segreti nel codice)
+          # ---------------------------------------------------------------------------------------------
+          # Gitleaks con binario in cache
+          # Controllo segreti su OGNI PR, sempre attivo.
+          # - Nelle PR controlla solo i file modificati: vengono copiati in una cartella temporanea
+          #   (stessi percorsi relativi) e Gitleaks scansiona quella.
+          # - Con bloccaPrSuSegreti = true: --exit-code 1 + continueOnError false -> la PR fallisce.
+          - powershell: |
+              # PASSO 1 - Binario di Gitleaks: scaricato da GitHub solo la prima volta, poi preso dalla cache.
+              # Su Windows e' uno .zip, su Linux un .tar.gz
+              $onWin = $env:OS -eq 'Windows_NT'
+              $version = "8.30.1"
+              $dest = Join-Path "$(TOOLS_CACHE_DIR)" "gitleaks-$version"
+              $exe = if ($onWin) { Join-Path $dest "gitleaks.exe" } else { Join-Path $dest "gitleaks" }
+
+              if (-not (Test-Path $exe)) {
+                New-Item -ItemType Directory -Force -Path $dest | Out-Null
+                if ($onWin) {
+                  $url = "https://github.com/gitleaks/gitleaks/releases/download/v$version/gitleaks_${version}_windows_x64.zip"
+                  $arc = Join-Path "$(Agent.TempDirectory)" "gitleaks.zip"
+                  Invoke-WebRequest -Uri $url -OutFile $arc
+                  Expand-Archive -Path $arc -DestinationPath $dest -Force
+                } else {
+                  $url = "https://github.com/gitleaks/gitleaks/releases/download/v$version/gitleaks_${version}_linux_x64.tar.gz"
+                  $arc = Join-Path "$(Agent.TempDirectory)" "gitleaks.tar.gz"
+                  Invoke-WebRequest -Uri $url -OutFile $arc
+                  tar -xzf $arc -C $dest
+                  chmod +x $exe
+                }
+              }
+
+              # PASSO 2 - Configurazione di Gitleaks
+              $cfgArgs = @()
+              $dirs = @("${{ parameters.excludeDirs }}" -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+              if ($dirs.Count -gt 0 -and -not (Test-Path ".gitleaks.toml")) {
+                # Il repo NON ha una sua config: se ne crea una temporanea che usa le regole standard di
+                # Gitleaks (useDefault = true) e in piu' ignora le cartelle di excludeDirs (allowlist)
+                $cfg = Join-Path "$(Agent.TempDirectory)" "gitleaks-pipeline.toml"
+                $paths = ($dirs | ForEach-Object { "'(^|[\/])$([regex]::Escape($_))([\/]|$)'" }) -join ", "
+                $toml = @('[extend]', 'useDefault = true', '', '[[allowlists]]', 'description = "cartelle escluse dalla pipeline"', "paths = [$paths]") -join "`n"
+                Set-Content -Path $cfg -Value $toml -Encoding utf8
+                $cfgArgs = @('--config', $cfg)
+              } elseif (Test-Path ".gitleaks.toml") {
+                # Il repo HA una sua config .gitleaks.toml: si usa quella
+                # la config del repo va passata esplicitamente: nelle PR si scansiona una cartella temporanea
+                $cfgArgs = @('--config', (Resolve-Path ".gitleaks.toml").Path)
+              }
+
+              # PASSO 3 - Cartella da scansionare: tutto il repo, oppure solo i file cambiati nella PR
+              $scanDir = "."
+              if ("$(PR_DIFF_MODE)" -eq "True") {
+                # Prende i file modificati che esistono ancora (quelli cancellati non contano)
+                $changed = @(Get-Content "$(PR_CHANGED_FILES)" | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) })
+                if ($changed.Count -eq 0) { Write-Host "Nessun file aggiunto/modificato nella PR: skip Gitleaks."; exit 0 }
+                # Li copia in una cartella temporanea mantenendo gli stessi percorsi (cosi' nel report
+                # il percorso del file e' quello vero del repo)
+                $scanDir = Join-Path "$(Agent.TempDirectory)" "gitleaks-pr"
+                Remove-Item -Recurse -Force $scanDir -ErrorAction SilentlyContinue
+                foreach ($f in $changed) {
+                  $target = Join-Path $scanDir $f
+                  New-Item -ItemType Directory -Force -Path (Split-Path $target) | Out-Null
+                  Copy-Item -LiteralPath $f -Destination $target
+                }
+                Write-Host "Gitleaks su $($changed.Count) file modificati dalla PR."
+              }
+
+              # PASSO 4 - Scansione.
+              # --exit-code: con bloccaPrSuSegreti = true Gitleaks esce con 1 se trova segreti (step rosso,
+              # PR bloccata); con false esce sempre con 0 (i segreti finiscono solo nel report).
+              # --max-decode-depth=0: non prova a decodificare stringhe base64/hex (piu' veloce, meno falsi positivi)
+              # --max-target-megabytes 5: salta i file piu' grandi di 5 MB
+              $blocca = "${{ parameters.bloccaPrSuSegreti }}" -eq "True"
+              $exitCode = if ($blocca) { 1 } else { 0 }
+              & $exe dir $scanDir @cfgArgs --max-decode-depth=0 --max-target-megabytes 5 --report-format sarif --report-path "$(Build.ArtifactStagingDirectory)/gitleaks.sarif" --no-banner --exit-code $exitCode
+              # Se Gitleaks ha trovato segreti (e bloccaPrSuSegreti e' attivo): errore rosso nel riepilogo della run
+              if ($LASTEXITCODE -ne 0) {
+                Write-Host "##vso[task.logissue type=error]Gitleaks ha trovato segreti nel codice: vedi la scheda Scans della run (o gitleaks.sarif nell'artifact security-reports-light)."
+                exit 1
+              }
+            displayName: 'Secret Scanning - Gitleaks'
+            timeoutInMinutes: 10
+            # bloccaPrSuSegreti = true  -> continueOnError false -> lo step fallito fa fallire la PR
+            # bloccaPrSuSegreti = false -> continueOnError true  -> anche se fallisce la pipeline prosegue
+            continueOnError: ${{ not(parameters.bloccaPrSuSegreti) }}
+
+          # ---------------------------------------------------------------------------------------------
+          # STEP 10 - RACCOLTA E PUBBLICAZIONE DEI REPORT (girano SEMPRE, anche se uno step e' fallito)
+          # ---------------------------------------------------------------------------------------------
+          # SARIF: raccoglie tutti i report .sarif del job leggero in una cartella e la pubblica come artifact
+          # 'sarif-light'. NON e' ancora quello letto dalla scheda 'Scans': lo unisce il job finale
+          # 'publish_sarif' (in fondo al file) insieme a 'sarif-heavy' e lo pubblica come 'CodeAnalysisLogs'.
+          - powershell: |
+              # Crea la cartella 'sarif' dentro la cartella dei report
+              $dest = "$(Build.ArtifactStagingDirectory)/sarif"
+              New-Item -ItemType Directory -Force -Path $dest | Out-Null
+              # Cerca tutti i .sarif prodotti (anche in sottocartelle, es. checkov/) e li copia li' dentro
+              Get-ChildItem "$(Build.ArtifactStagingDirectory)" -Recurse -Filter *.sarif |
+                Where-Object { $_.DirectoryName -ne $dest } |
+                Copy-Item -Destination $dest
+              Write-Host "Report SARIF raccolti: $(@(Get-ChildItem $dest).Count)"
+            displayName: 'Raccogli report SARIF'
+            condition: always()
+
+          # Pubblica la cartella 'sarif' come artifact 'sarif-light' (lo usera' il job 3)
+          - task: PublishPipelineArtifact@1
+            displayName: 'Pubblica SARIF (light)'
+            condition: always()
+            continueOnError: true
+            inputs:
+              targetPath: '$(Build.ArtifactStagingDirectory)/sarif'
+              artifact: 'sarif-light'
+              publishLocation: 'pipeline'
+
+          # Pubblica TUTTI i report del job (SARIF, JSON...) come artifact 'security-reports-light'
+          # PublishPipelineArtifact al posto di PublishBuildArtifacts: upload piu' veloce Si scarica sempre dalla pagina della run > Artifacts.
+          - task: PublishPipelineArtifact@1
+            displayName: 'Pubblica report (light)'
+            condition: always()
+            inputs:
+              targetPath: '$(Build.ArtifactStagingDirectory)'
+              artifact: 'security-reports-light'
+              publishLocation: 'pipeline'
+
+
+      # JOB 2: SCANSIONE PESANTE (MENSILE / MANUALE Pesante o Completa)
+      # Ordine degli step:
+      #   1. Checkout                  scarica il progetto e Security-Tools (solo l'ultimo commit)
+      #   2. Setup - PowerShell        (solo Linux)
+      #   3. Trivy fs                  librerie con vulnerabilita' note (CVE) e licenze
+      #   4. Trivy image               build dell'immagine Docker e CVE dei pacchetti dentro
+      #   5. OWASP ZAP                 attacca/osserva l'applicazione gia' in esecuzione
+      #   6. Raccogli + Pubblica       report SARIF e artifact
+      # Controlla sempre TUTTO il repo (niente modalita' "solo file modificati").
+
+      - job: heavy_security_scan
+        displayName: 'SCA Dipendenze + Licenze, Container & DAST ZAP (Pesante)'
+        # Su quale agent gira il job (parametro poolAgent, default PC-Ale)
+        pool:
+          name: ${{ parameters.poolAgent }}
+        # Parte solo se RUN_HEAVY = 'True' (mensile, oppure run manuale non 'Leggera')
+        condition: eq(variables['RUN_HEAVY'], 'True')
+        timeoutInMinutes: 120
+        steps:
+          # ---------------------------------------------------------------------------------------------
+          # STEP 1 - CHECKOUT di progetto e Security-Tools: basta l'ultimo commit (fetchDepth 1)
+          # ---------------------------------------------------------------------------------------------
+          - checkout: self
+            # 'self' = il repo del PROGETTO che ha richiamato il template, non Security-Tools.
+            # 'path: s' lo mette nella cartella di lavoro standard. Serve perche' i repo scaricati sono due:
+            # senza, Azure lo metterebbe in s/<nome repo> e i percorsi degli script non tornerebbero.
+            path: s
+            clean: true
+            fetchDepth: 1
+            fetchTags: false
+            lfs: false
+            submodules: false
+
+          # Secondo checkout: scarica anche SECURITY-TOOLS, nella cartella 'tools' accanto al progetto.
+          # 'tools' e' il repo dichiarato dal progetto in resources > repositories; il ramo e' quello scritto li' in 'ref'.
+          # Se manca il permesso di lettura su Security-Tools la run si ferma qui.
+          - checkout: tools
+            path: tools
+            clean: true
+            fetchDepth: 1         # basta l'ultima versione, la cronologia non serve
+            fetchTags: false
+            lfs: false
+            submodules: false
+
+          # ---------------------------------------------------------------------------------------------
+          # STEP 2 - SETUP POWERSHELL (solo Linux): identico allo step 2 del job leggero
+          # ---------------------------------------------------------------------------------------------
+          - bash: |
+              # Se pwsh c'e' gia' non serve niente; altrimenti lo scarica una volta in cache e lo mette nel PATH
+              if command -v pwsh >/dev/null 2>&1; then exit 0; fi
+              V="7.4.6"
+              D="$(TOOLS_CACHE_DIR)/pwsh-$V"
+              if [ ! -x "$D/pwsh" ]; then
+                mkdir -p "$D"
+                curl -sSL "https://github.com/PowerShell/PowerShell/releases/download/v$V/powershell-$V-linux-x64.tar.gz" | tar -xz -C "$D"
+                chmod +x "$D/pwsh"
+              fi
+              echo "##vso[task.prependpath]$D"
+              echo "##vso[task.setvariable variable=DOTNET_SYSTEM_GLOBALIZATION_INVARIANT]1"
+            displayName: 'Setup - PowerShell (cached)'
+            condition: and(succeeded(), eq(variables['Agent.OS'], 'Linux'))
+
+          # ---------------------------------------------------------------------------------------------
+          # STEP 3 - SCA: TRIVY FS (librerie di terze parti + licenze)
+          # ---------------------------------------------------------------------------------------------
+          # ---- SCA DIPENDENZE + LICENZE (Trivy fs), CONTAINER (Trivy image), DAST (OWASP ZAP)
+          # Trivy fs fa da solo il controllo CVE delle dipendenze di tutti i linguaggi (requirements*.txt,
+          # package-lock.json, NuGet, pom.xml, go.mod...) e quello delle licenze.
+          # Prima c'era anche OSV-Scanner, ma rifaceva lo stesso controllo CVE: e' stato tolto.
+          # Vantaggio: il DB CVE scaricato qui (in TRIVY_CACHE_DIR) viene riusato da Trivy image nello
+          # stesso job (--skip-db-update), quindi si scarica una volta sola.
+          # NB: per requirements.txt Trivy legge le versioni scritte nel file: le librerie non fissate
+          # con '==' e le dipendenze indirette non elencate non vengono controllate.
+
+          # DOWNLOAD (versione giusta per Linux o Windows). Il percorso dell'eseguibile
+          # viene salvato nella variabile TRIVY_BIN, usata dagli step successivi.
+
+          # Trivy fs (vuln + license) con DB CVE in cache persistente
+          # NB: esiste il task ufficiale di Aqua Security (trivy@2, estensione 'trivy' dal Marketplace), ma
+          # funziona SOLO su agent Linux. L'agent finale sara' Windows, quindi Trivy resta uno script:
+          # sceglie da solo il binario giusto (.zip per Windows, .tar.gz per Linux).
+          - powershell: |
+              # PASSO 1 - Binario di Trivy: scaricato da GitHub solo la prima volta, poi preso dalla cache
+              $onWin = $env:OS -eq 'Windows_NT'
+              $version = "0.55.0"
+              $dest = Join-Path "$(TOOLS_CACHE_DIR)" "trivy-$version"
+              $exe = if ($onWin) { Join-Path $dest "trivy.exe" } else { Join-Path $dest "trivy" }
+
+              if (-not (Test-Path $exe)) {
+                New-Item -ItemType Directory -Force -Path $dest | Out-Null
+                if ($onWin) {
+                  $url = "https://github.com/aquasecurity/trivy/releases/download/v$version/trivy_${version}_windows-64bit.zip"
+                  $arc = Join-Path "$(Agent.TempDirectory)" "trivy.zip"
+                  Invoke-WebRequest -Uri $url -OutFile $arc
+                  Expand-Archive -Path $arc -DestinationPath $dest -Force
+                } else {
+                  $url = "https://github.com/aquasecurity/trivy/releases/download/v$version/trivy_${version}_Linux-64bit.tar.gz"
+                  $arc = Join-Path "$(Agent.TempDirectory)" "trivy.tar.gz"
+                  Invoke-WebRequest -Uri $url -OutFile $arc
+                  tar -xzf $arc -C $dest
+                  chmod +x $exe
+                }
+              }
+              # Salva il percorso di Trivy nella variabile TRIVY_BIN: lo usa lo step 'Trivy image'
+              Write-Host "##vso[task.setvariable variable=TRIVY_BIN]$exe"
+
+              # PASSO 2 - Cartelle escluse nel formato di Trivy: **/cartella separate da virgola
+              $skipDirs = ("${{ parameters.excludeDirs }}" -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' } | ForEach-Object { "**/$_" }) -join ','
+              $skipArgs = if ($skipDirs) { @('--skip-dirs', $skipDirs) } else { @() }
+              # PASSO 3 - Scansione di tutto il repo (fs .):
+              #   --cache-dir      database CVE in cache: viene scaricato/aggiornato qui (parte pesante)
+              #   --scanners       vuln (CVE) e/o license (licenze), dal parametro trivyScannersMensile
+              #   --skip-files     salta JavaScript minificato e .map
+              #   --format json    report completo in JSON
+              & $exe fs . --cache-dir "$(TRIVY_CACHE_DIR)" --scanners ${{ parameters.trivyScannersMensile }} --parallel ${{ parameters.scanJobs }} @skipArgs --timeout 25m --skip-files "**/*.min.js" --skip-files "**/*.map" --format json --output "$(Build.ArtifactStagingDirectory)/trivy-fs-mensile-report.json"
+
+              # PASSO 4 - Copia del report in formato SARIF per la scheda 'Scans', SENZA rifare la scansione:
+              # 'trivy convert' trasforma il JSON appena creato. Il JSON resta (e' piu' completo, es. licenze).
+              $json = "$(Build.ArtifactStagingDirectory)/trivy-fs-mensile-report.json"
+              if (Test-Path $json) { & $exe convert --format sarif --output "$(Build.ArtifactStagingDirectory)/trivy-fs-mensile.sarif" $json }
+            displayName: 'SCA + Licenze - Trivy fs (mensile)'
+            timeoutInMinutes: 25
+            continueOnError: true
+
+          # ---------------------------------------------------------------------------------------------
+          # STEP 4 - CONTAINER: TRIVY IMAGE (cosa c'e' dentro l'immagine Docker)
+          # ---------------------------------------------------------------------------------------------
+          # Trivy image scan
+          # --scanners vuln: di default Trivy image cerca anche i segreti dentro l'immagine (lento,
+          #   e i segreti nel codice li controlla gia' Gitleaks).
+          # --skip-db-update / --skip-java-db-update: il DB è appena stato aggiornato dallo step
+          #   Trivy fs qui sopra, inutile ricontrollarlo. (Se Trivy fs fallisse al primo run in assoluto,
+          #   senza DB in cache, togliere temporaneamente questi due flag.)
+          # NB: viene analizzato solo il PRIMO Dockerfile trovato.
+          # La riga '${{ if ... }}' include lo step SOLO se il parametro runDockerImageScan e' true.
+          - ${{ if eq(parameters.runDockerImageScan, true) }}:
+            - powershell: |
+                # Cartelle escluse e funzione per riconoscerle (stessa logica degli altri step)
+                $excl = @("${{ parameters.excludeDirs }}" -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+                function Test-Excluded($path) {
+                  foreach ($d in $excl) {
+                    $pat = '(^|[\/])' + ([regex]::Escape($d) -replace '/', '[\/]') + '([\/]|$)'
+                    if ($path -match $pat) { return $true }
+                  }
+                  return $false
+                }
+                # PASSO 1 - Primo file chiamato esattamente 'Dockerfile' fuori dalle cartelle escluse.
+                # Se non c'e' un Dockerfile o Docker non e' installato sull'agent, lo step finisce subito.
+                $dockerfile = Get-ChildItem -Recurse -Filter "Dockerfile" | Where-Object { -not (Test-Excluded $_.FullName) } | Select-Object -First 1
+                if (-not $dockerfile -or -not (Get-Command docker -ErrorAction SilentlyContinue)) { exit 0 }
+
+                # PASSO 2 - Costruisce l'immagine con un nome temporaneo unico per questa run (BuildId)
+                $imageTag = "security-scan-temp:$(Build.BuildId)"
+                docker build -t $imageTag -f $dockerfile.FullName $dockerfile.DirectoryName
+                # PASSO 3 - Trivy apre i layer dell'immagine, elenca pacchetti e librerie e li confronta con il DB CVE
+                & "$(TRIVY_BIN)" image $imageTag --cache-dir "$(TRIVY_CACHE_DIR)" --scanners vuln --skip-db-update --skip-java-db-update --parallel ${{ parameters.scanJobs }} --timeout 25m --format json --output "$(Build.ArtifactStagingDirectory)/trivy-image-report.json"
+                # PASSO 4 - Copia SARIF per la scheda 'Scans' (stesso sistema di Trivy fs: converte il JSON, non riscansiona)
+                $json = "$(Build.ArtifactStagingDirectory)/trivy-image-report.json"
+                if (Test-Path $json) { & "$(TRIVY_BIN)" convert --format sarif --output "$(Build.ArtifactStagingDirectory)/trivy-image.sarif" $json }
+                # PASSO 5 - Cancella l'immagine temporanea per non riempire il disco dell'agent
+                docker rmi $imageTag
+              displayName: 'Container Scanning - Trivy image'
+              timeoutInMinutes: 30
+              continueOnError: true
+
+          # ---------------------------------------------------------------------------------------------
+          # STEP 5 - DAST: OWASP ZAP (applicazione in esecuzione)
+          # ---------------------------------------------------------------------------------------------
+          # AUTENTICAZIONE DI ZAP: CHI FA COSA
+          # Le API accettano due header: 'Authorization: Bearer <jwt>' (alcuni endpoint) e 'Token: <token>'
+          # (altri endpoint). Perche' ZAP li mandi entrambi servono tre passaggi, fatti da tre "attori":
+          #
+          #   1. PROCURARE IL TOKEN -> lo fai a mano
+          #      Copi i due token nelle variabili SEGRETE di Azure DevOps (Pipelines > Edit > Variables):
+          #      - JWT                -> ZAP_BEARER_TOKEN  (header 'Authorization')
+          #      - token semplice     -> ZAP_HEADER_TOKEN  (header 'Token')
+          #
+          #   2. PORTARE IL TOKEN FINO A ZAP -> lo fa la PIPELINE (step 'DAST - OWASP ZAP')
+          #      Legge i token, li passa al container Docker di ZAP come variabili d'ambiente
+          #      (docker run -e NOME: solo il nome, il valore non compare nei log) e avvia ZAP
+          #      con l'opzione --hook=/zap/hook/zap_auth_hook.py (il file e' in Security-Tools).
+          #
+          #   3. FAR USARE IL TOKEN A ZAP -> lo fa lo SCRIPT security/zap/zap_auth_hook.py di Security-Tools
+          #      Non va mai lanciato a mano: lo esegue ZAP da solo appena si avvia. Legge le variabili
+          #      d'ambiente e configura ZAP (regole "Replacer") perche' aggiunga 'Authorization: Bearer ...'
+          #      e 'Token: ...' a OGNI richiesta della scansione. E' quello che nell'interfaccia di ZAP
+          #      si fa a mano aggiungendo gli header.
+          #
+          # I token servono SOLO per le righe 'spec;' di zap-targets.txt (scansione API).
+
+
+          # OWASP ZAP
+          # I target si leggono dal file del parametro zapTargetsFile:
+          # Ogni riga valida ha il suo report. File mancante, nessun target, righe non valide o Docker assente
+          # -> lo step viene saltato con un avviso.
+          #   spec;<swagger>  -> zap-api-scan.py   (ATTIVO: attacca davvero gli endpoint -> solo ambiente di TEST)
+          #   url;<sito>      -> zap-baseline.py   (PASSIVO: naviga 5 minuti e osserva, non attacca)
+          - powershell: |
+              # PASSO 1 - Il file dei target deve esistere nel PROGETTO (non in Security-Tools): i siti sono diversi per ognuno
+              $fileRel = "${{ parameters.zapTargetsFile }}".Trim()
+              $file = Join-Path "$(Build.SourcesDirectory)" $fileRel
+              if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+                Write-Host "##vso[task.logissue type=warning]OWASP ZAP saltato: file dei target '$fileRel' non trovato nel repo (vedi funzionamento.md, sezione OWASP ZAP)."
+                exit 0
+              }
+
+              # PASSO 2 - Legge il file riga per riga e divide i target in due liste:
+              #   $specs   = righe 'spec;...'  (API)
+              #   $targets = righe 'url;...'   (siti)
+              # Le righe vuote e quelle che iniziano con # vengono saltate; quelle sbagliate danno un avviso.
+              $specs = @()
+              $targets = @()
+              $num = 0
+              foreach ($riga in Get-Content -LiteralPath $file -Encoding utf8) {
+                $num++
+                $r = $riga.Trim()
+                if ($r -eq '' -or $r.StartsWith('#')) { continue }
+                # 'tipo;indirizzo' -> divide solo al PRIMO ';' (l'indirizzo potrebbe contenerne altri)
+                $parti = $r -split ';', 2
+                $tipo = $parti[0].Trim().ToLower()
+                $valore = if ($parti.Count -eq 2) { $parti[1].Trim() } else { '' }
+                if ($valore -eq '') {
+                  Write-Host "##vso[task.logissue type=warning]OWASP ZAP: riga $num di '$fileRel' non valida (formato 'tipo;indirizzo'): $r"
+                  continue
+                }
+                switch ($tipo) {
+                  'spec' { $specs += $valore }
+                  'url' { $targets += $valore }
+                  default { Write-Host "##vso[task.logissue type=warning]OWASP ZAP: riga $num di '$fileRel' con tipo sconosciuto '$tipo' (ammessi: spec, url): $r" }
+                }
+              }
+
+              # PASSO 3 - Stampa i target trovati; se non ce n'e' nessuno o Docker manca, si salta
+              Write-Host "Target letti dal file '$fileRel': $($specs.Count) spec, $($targets.Count) url"
+              $specs | ForEach-Object { Write-Host "  spec: $_" }
+              $targets | ForEach-Object { Write-Host "  url:  $_" }
+              if ($specs.Count -eq 0 -and $targets.Count -eq 0) {
+                Write-Host "##vso[task.logissue type=warning]OWASP ZAP saltato: nessun target in '$fileRel' (righe tutte vuote o commentate)."
+                exit 0
+              }
+              if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+                Write-Host "##vso[task.logissue type=warning]OWASP ZAP saltato: Docker non disponibile sull'agent."
+                exit 0
+              }
+
+              # PASSO 4 - Prepara Docker: cartella dei report, cartella del progetto, cartella dell'hook e immagine di ZAP
+              $reportDir = "$(Build.ArtifactStagingDirectory)"
+              $srcDir = "$(Build.SourcesDirectory)"
+              $hookDir = "$(TOOLS_DIR)/security/zap"      # in Security-Tools: contiene zap_auth_hook.py
+              $zapImage = "ghcr.io/zaproxy/zaproxy:stable"
+              docker pull $zapImage | Out-Null
+
+              # Trasforma un URL in un nome valido per il file del report (es. https://x/y -> https_x_y)
+              function Get-SafeName($string) { return ($string -replace '[^a-zA-Z0-9]+', '_').Trim('_') }
+
+              # PASSO 5 - Autenticazione delle API: passo 2 di "CHI FA COSA"
+              # La pipeline porta i token fino a ZAP; sara' poi security/zap/zap_auth_hook.py, dentro ZAP,
+              # ad aggiungerli a ogni richiesta.
+              # Variabile non definita -> Azure lascia il testo '$(NOME)': in quel caso la si considera vuota.
+              # Per ogni variabile impostata si aggiunge '-e NOME' al comando docker run.
+              $authEnv = @()
+              foreach ($v in @('ZAP_BEARER_TOKEN', 'ZAP_HEADER_TOKEN', 'ZAP_AUTH_URL_REGEX')) {
+                $val = [Environment]::GetEnvironmentVariable($v)
+                if ([string]::IsNullOrWhiteSpace($val) -or $val.StartsWith('$(')) {
+                  Remove-Item "Env:$v" -ErrorAction SilentlyContinue
+                } else {
+                  $authEnv += @('-e', $v)   # solo il NOME: Docker prende il valore dall'ambiente, non finisce nei log
+                }
+              }
+              # Se c'e' almeno un token, si dice a ZAP di eseguire l'hook (che aggiunge gli header).
+              # L'hook sta in Security-Tools: la sua cartella viene montata nel container come /zap/hook (sola lettura).
+              $hookArgs = @()
+              $hookMount = @()
+              if (($authEnv -contains 'ZAP_BEARER_TOKEN') -or ($authEnv -contains 'ZAP_HEADER_TOKEN')) {
+                if (Test-Path -LiteralPath "$hookDir/zap_auth_hook.py") {
+                  $hookMount = @('-v', "${hookDir}:/zap/hook:ro")            # opzione per docker run
+                  $hookArgs = @('--hook=/zap/hook/zap_auth_hook.py')         # opzione per ZAP
+                  Write-Host "Scansione API autenticata (Bearer: $($authEnv -contains 'ZAP_BEARER_TOKEN'), Token: $($authEnv -contains 'ZAP_HEADER_TOKEN'))."
+                } else {
+                  Write-Host "##vso[task.logissue type=warning]security/zap/zap_auth_hook.py non trovato in Security-Tools: scansione API SENZA autenticazione."
+                }
+              } elseif ($specs.Count -gt 0) {
+                Write-Host "##vso[task.logissue type=warning]ZAP_BEARER_TOKEN e ZAP_HEADER_TOKEN non impostati: scansione API SENZA autenticazione (gli endpoint protetti rispondono 401)."
+              }
+
+              # PASSO 6 - Scansione ATTIVA di ogni API (righe spec;), con i token. Opzioni di docker run:
+              #   --rm                    cancella il container alla fine
+              #   --user root             permessi di scrittura sulla cartella dei report
+              #   -v reportDir:/zap/wrk   dove ZAP scrive i report (finiscono negli artifact della run)
+              #   -v srcDir:/zap/wrk/src  il progetto, in sola lettura (per le spec salvate nel repo)
+              #   @hookMount              cartella dell'hook di Security-Tools, solo se c'e' un token
+              # Opzioni di zap-api-scan.py:
+              #   -t / -f openapi         spec da scansionare, in formato OpenAPI/Swagger
+              #   -z "..."                durata massima: 20 minuti in totale, 4 minuti per regola
+              #   -J / -r                 report JSON e HTML
+              #   -I                      non fa fallire lo step se trova problemi (i risultati sono nei report)
+              foreach ($spec in $specs) {
+                $name = Get-SafeName $spec
+                # spec con URL (http...) si passa cosi' com'e'; spec salvata nel repo -> percorso dentro il container
+                $specArg = if ($spec -match '^https?://') { $spec } else { "/zap/wrk/src/$spec" }
+                docker run --rm --user root @authEnv @hookMount -v "${reportDir}:/zap/wrk:rw" -v "${srcDir}:/zap/wrk/src:ro" $zapImage zap-api-scan.py -t "$specArg" -f openapi @hookArgs -z "-config scanner.maxScanDurationInMins=20 -config scanner.maxRuleDurationInMins=4" -J "zap-api-report-$name.json" -r "zap-api-report-$name.html" -I
+              }
+              # PASSO 7 - Scansione PASSIVA di ogni sito (righe url;): -m 5 = naviga al massimo 5 minuti.
+              # Qui i token NON vengono passati.
+              foreach ($target in $targets) {
+                $name = Get-SafeName $target
+                docker run --rm --user root -v "${reportDir}:/zap/wrk:rw" $zapImage zap-baseline.py -t "$target" -m 5 -J "zap-baseline-report-$name.json" -r "zap-baseline-report-$name.html" -I
+              }
+            displayName: 'DAST - OWASP ZAP'
+            timeoutInMinutes: 35
+            continueOnError: true
+            env:
+              # Variabili SEGRETE da creare in Azure DevOps (Pipelines > Edit > Variables, "Keep this value secret").
+              # Le variabili segrete arrivano allo script SOLO se mappate qui.
+              ZAP_BEARER_TOKEN: $(ZAP_BEARER_TOKEN)       # JWT per l'header Authorization (con o senza 'Bearer ')
+              ZAP_HEADER_TOKEN: $(ZAP_HEADER_TOKEN)       # token semplice per l'header 'Token'
+              ZAP_AUTH_URL_REGEX: $(ZAP_AUTH_URL_REGEX)   # facoltativa: regex degli URL a cui mandare gli header
+
+          # ---------------------------------------------------------------------------------------------
+          # STEP 6 - RACCOLTA E PUBBLICAZIONE DEI REPORT (girano SEMPRE)
+          # ---------------------------------------------------------------------------------------------
+          # SARIF del job pesante (Trivy fs, Trivy image) -> artifact 'sarif-heavy'.
+          # Come nel job leggero: lo unisce il job finale 'publish_sarif' e lo pubblica come 'CodeAnalysisLogs'.
+          # (ZAP non produce SARIF: i suoi report HTML/JSON sono solo in 'security-reports-heavy')
+          - powershell: |
+              # Copia tutti i .sarif prodotti nella cartella 'sarif' (stessa logica del job leggero)
+              $dest = "$(Build.ArtifactStagingDirectory)/sarif"
+              New-Item -ItemType Directory -Force -Path $dest | Out-Null
+              Get-ChildItem "$(Build.ArtifactStagingDirectory)" -Recurse -Filter *.sarif |
+                Where-Object { $_.DirectoryName -ne $dest } |
+                Copy-Item -Destination $dest
+              Write-Host "Report SARIF raccolti: $(@(Get-ChildItem $dest).Count)"
+            displayName: 'Raccogli report SARIF (heavy)'
+            condition: always()
+
+          # Pubblica la cartella 'sarif' come artifact 'sarif-heavy' (lo usera' il job 3)
+          - task: PublishPipelineArtifact@1
+            displayName: 'Pubblica SARIF (heavy)'
+            condition: always()
+            continueOnError: true
+            inputs:
+              targetPath: '$(Build.ArtifactStagingDirectory)/sarif'
+              artifact: 'sarif-heavy'
+              publishLocation: 'pipeline'
+
+          # Pubblica TUTTI i report del job pesante (compresi quelli di ZAP) come 'security-reports-heavy'
+          # Un solo artifact per tutta la parte pesante (prima erano due: -sca e -trivy-zap)
+          - task: PublishPipelineArtifact@1
+            displayName: 'Pubblica report (heavy)'
+            condition: always()
+            inputs:
+              targetPath: '$(Build.ArtifactStagingDirectory)'
+              artifact: 'security-reports-heavy'
+              publishLocation: 'pipeline'
+
+    # JOB 3: UNIONE DEI REPORT SARIF PER LA SCHEDA 'SCANS'
+    # L'estensione 'SARIF SAST Scans Tab' legge SOLO l'artifact che si chiama esattamente 'CodeAnalysisLogs',
+    # e in una run non possono esistere due artifact con lo stesso nome. Per questo i due job pubblicano
+    # i loro SARIF con nomi diversi ('sarif-light', 'sarif-heavy') e questo job, che parte DOPO entrambi:
+    #   1. scarica i SARIF dei job che hanno girato (un job saltato non ha pubblicato niente);
+    #   2. li mette nella stessa cartella;
+    #   3. la pubblica UNA volta sola come 'CodeAnalysisLogs'.
+    # Risultato: la scheda 'Scans' mostra sempre tutti i risultati, anche nella run manuale 'Completa'.
+    # Job leggerissimo: non scarica il codice (checkout: none) e usa solo task integrati (niente PowerShell),
+    # quindi funziona sia su Linux che su Windows.
+
+      - job: publish_sarif
+        displayName: 'Pubblica risultati nella scheda Scans'
+        # Su quale agent gira il job (parametro poolAgent, default PC-Ale)
+        pool:
+          name: ${{ parameters.poolAgent }}
+        # Aspetta che siano finiti (o saltati) entrambi i job di scansione
+        dependsOn:
+          - light_security_scan
+          - heavy_security_scan
+        # always(): parte anche se un job e' fallito (es. Gitleaks ha bloccato la PR), cosi' i risultati si vedono comunque
+        condition: always()
+        timeoutInMinutes: 10
+        variables:
+          # Esito dei due job: 'Succeeded', 'SucceededWithIssues', 'Failed', 'Canceled' o 'Skipped' (non partito)
+          LIGHT_RESULT: $[ dependencies.light_security_scan.result ]
+          HEAVY_RESULT: $[ dependencies.heavy_security_scan.result ]
+        steps:
+          # Non serve il codice del repo: si lavora solo con gli artifact
+          - checkout: none
+
+          # I due download finiscono nella STESSA cartella: i nomi dei file sono tutti diversi, quindi si sommano
+          # Scarica 'sarif-light' solo se il job leggero ha girato davvero (se e' 'Skipped' l'artifact non esiste)
+          - task: DownloadPipelineArtifact@2
+            displayName: 'Scarica SARIF (light)'
+            condition: in(variables['LIGHT_RESULT'], 'Succeeded', 'SucceededWithIssues', 'Failed')
+            continueOnError: true
+            inputs:
+              buildType: 'current'
+              artifactName: 'sarif-light'
+              targetPath: '$(Pipeline.Workspace)/CodeAnalysisLogs'
+
+          # Scarica 'sarif-heavy' solo se il job pesante ha girato davvero
+          - task: DownloadPipelineArtifact@2
+            displayName: 'Scarica SARIF (heavy)'
+            condition: in(variables['HEAVY_RESULT'], 'Succeeded', 'SucceededWithIssues', 'Failed')
+            continueOnError: true
+            inputs:
+              buildType: 'current'
+              artifactName: 'sarif-heavy'
+              targetPath: '$(Pipeline.Workspace)/CodeAnalysisLogs'
+
+          # Pubblica la cartella unica come 'CodeAnalysisLogs': e' quella che mostra la scheda 'Scans'
+          - task: PublishPipelineArtifact@1
+            displayName: 'Pubblica CodeAnalysisLogs (scheda Scans)'
+            condition: always()
+            continueOnError: true
+            inputs:
+              targetPath: '$(Pipeline.Workspace)/CodeAnalysisLogs'
+              artifact: 'CodeAnalysisLogs'
+              publishLocation: 'pipeline'

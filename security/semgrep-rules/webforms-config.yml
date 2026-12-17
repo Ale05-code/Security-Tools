@@ -1,0 +1,276 @@
+# Regole Semgrep custom: configurazioni insicure di ASP.NET WebForms.
+#
+# PERCHE': le direttive <%@ Page ... %> sono configurazione, non codice: la traduzione in C#
+# (security/aspx_to_cs.py) non le porta nel .cs e il registry non ha regole per le .aspx.
+# Le stesse impostazioni possono stare anche nel web.config (<pages ... />), quindi si
+# controllano entrambi. Regole 'regex': confronto sul testo, molto precise.
+#
+# Il valore viene riconosciuto sia tra virgolette ("false") sia tra apici singoli ('false').
+# Nelle regex qui sotto l'apice e' scritto doppio ('') perche' in YAML, dentro '...', si scrive cosi'.
+#
+# Girano nello step 'SAST - Semgrep' principale, direttamente sui file .aspx/.ascx/.master/.config.
+
+rules:
+  - id: webforms-validaterequest-disabled
+    languages: [regex]
+    paths:
+      include: ["*.aspx", "*.ascx", "*.master", "*.config"]
+    # ["''] = valore tra virgolette doppie o apici singoli (ASP.NET accetta entrambi)
+    pattern-regex: '(?i)\bvalidateRequest\s*=\s*["'']false["'']'
+    message: >-
+      validateRequest="false" disattiva il filtro ASP.NET contro HTML/script nei parametri:
+      ogni input della pagina deve essere codificato a mano in output (XSS).
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-20: Improper Input Validation"]
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: MEDIUM
+
+  - id: webforms-eventvalidation-disabled
+    languages: [regex]
+    paths:
+      include: ["*.aspx", "*.ascx", "*.master", "*.config"]
+    # ["''] = valore tra virgolette doppie o apici singoli (ASP.NET accetta entrambi)
+    pattern-regex: '(?i)\benableEventValidation\s*=\s*["'']false["'']'
+    message: >-
+      enableEventValidation="false": il server accetta postback con valori che non erano nella pagina
+      (es. opzioni di una DropDownList non mostrate all'utente, ID di altri utenti). Riattivarlo se possibile.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-20: Improper Input Validation"]
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: MEDIUM
+
+  - id: webforms-viewstatemac-disabled
+    languages: [regex]
+    paths:
+      include: ["*.aspx", "*.ascx", "*.master", "*.config"]
+    # ["''] = valore tra virgolette doppie o apici singoli (ASP.NET accetta entrambi)
+    pattern-regex: '(?i)\benableViewStateMac\s*=\s*["'']false["'']'
+    message: >-
+      enableViewStateMac="false": il ViewState non e' firmato e puo' essere manomesso,
+      fino all'esecuzione di codice sul server tramite deserializzazione.
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: ["CWE-502: Deserialization of Untrusted Data"]
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: HIGH
+
+  - id: webforms-viewstate-encryption-never
+    languages: [regex]
+    paths:
+      include: ["*.aspx", "*.ascx", "*.master", "*.config"]
+    # ["''] = valore tra virgolette doppie o apici singoli (ASP.NET accetta entrambi)
+    pattern-regex: '(?i)\bviewStateEncryptionMode\s*=\s*["'']Never["'']'
+    message: >-
+      ViewStateEncryptionMode="Never": il contenuto del ViewState e' leggibile da chiunque.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-311: Missing Encryption of Sensitive Data"]
+      confidence: HIGH
+      likelihood: LOW
+      impact: MEDIUM
+
+  - id: webforms-request-validation-legacy
+    languages: [regex]
+    paths:
+      include: ["*.config"]
+    # ["''] = valore tra virgolette doppie o apici singoli (ASP.NET accetta entrambi)
+    pattern-regex: '(?i)\brequestValidationMode\s*=\s*["'']2\.0["'']'
+    message: >-
+      requestValidationMode="2.0" limita la validazione delle richieste alle sole pagine .aspx
+      (handler, servizi e altre risorse non vengono controllati).
+    severity: INFO
+    metadata:
+      category: security
+      cwe: ["CWE-20: Improper Input Validation"]
+      confidence: HIGH
+      likelihood: LOW
+      impact: LOW
+
+  # ==================== ALTRE IMPOSTAZIONI DEL web.config ====================
+  # Attenzione: sul server il file puo' essere diverso (trasformazioni Web.Release.config): verificare anche li'.
+
+  # DEBUG acceso
+  - id: webconfig-debug-enabled
+    languages: [regex]
+    paths:
+      include: ["*.config"]
+    pattern-regex: '(?i)<compilation\b[^>]*\bdebug\s*=\s*["'']true["'']'
+    message: >-
+      debug="true": in produzione rallenta il sito e mostra piu' dettagli negli errori. Usare false.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-489: Active Debug Code"]
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: MEDIUM
+
+  # ERRORI COMPLETI visibili a tutti
+  - id: webconfig-custom-errors-off
+    languages: [regex]
+    paths:
+      include: ["*.config"]
+    pattern-regex: '(?i)<customErrors\b[^>]*\bmode\s*=\s*["'']Off["'']'
+    message: >-
+      customErrors="Off": chiunque vede gli errori completi, con percorsi e pezzi di codice. Usare RemoteOnly oppure On.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-209: Generation of Error Message Containing Sensitive Information"]
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: MEDIUM
+
+  # TRACE acceso: espone sessioni, cookie e richieste
+  - id: webforms-trace-enabled
+    languages: [regex]
+    paths:
+      include: ["*.config", "*.aspx"]
+    pattern-regex: '(?i)(<trace\b[^>]*\benabled|<%@\s*Page\b[^>]*\btrace)\s*=\s*["'']true["'']'
+    message: >-
+      Trace attivo: mostra cookie, sessioni e dati delle richieste. Disattivarlo.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-489: Active Debug Code"]
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: MEDIUM
+
+  # COOKIE senza protezioni
+  - id: webconfig-cookies-insecure
+    languages: [regex]
+    paths:
+      include: ["*.config"]
+    pattern-regex: '(?i)<(httpCookies|forms)\b[^>]*\b(httpOnlyCookies|requireSSL)\s*=\s*["'']false["'']'
+    message: >-
+      Cookie leggibili da JavaScript o inviati senza HTTPS. Usare httpOnlyCookies="true" e requireSSL="true".
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-614: Sensitive Cookie in HTTPS Session Without 'Secure' Attribute"]
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: MEDIUM
+
+  # SESSIONE scritta nell'indirizzo della pagina
+  - id: webconfig-cookieless-session
+    languages: [regex]
+    paths:
+      include: ["*.config"]
+    pattern-regex: '(?i)<(sessionState|forms)\b[^>]*\bcookieless\s*=\s*["''](true|UseUri)["'']'
+    message: >-
+      Codice di sessione scritto nell'indirizzo: chi riceve il link entra nella sessione. Usare UseCookies.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-598: Use of GET Request Method With Sensitive Query Strings"]
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: MEDIUM
+
+  # COOKIE DI LOGIN non firmato o non cifrato
+  - id: webconfig-forms-protection
+    languages: [regex]
+    paths:
+      include: ["*.config"]
+    pattern-regex: '(?i)<forms\b[^>]*\bprotection\s*=\s*["''](None|Encryption|Validation)["'']'
+    message: >-
+      Il cookie di login non e' protetto del tutto e puo' essere letto o modificato. Usare protection="All".
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: ["CWE-565: Reliance on Cookies without Validation and Integrity Checking"]
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: HIGH
+
+  # CHIAVI del ViewState e del login scritte nel repo
+  - id: webconfig-machinekey-hardcoded
+    languages: [regex]
+    paths:
+      include: ["*.config"]
+    pattern-regex: '(?i)<machineKey\b[^>]*\b(validationKey|decryptionKey)\s*=\s*["''][0-9A-F]{16,}'
+    message: >-
+      machineKey scritta nel file: chi legge il repo puo' falsificare ViewState e cookie di login, fino a eseguire codice.
+      Toglierla dal repo e generarne una nuova.
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: ["CWE-321: Use of Hard-coded Cryptographic Key"]
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: HIGH
+
+  # PASSWORD del database in chiaro
+  - id: webconfig-password-in-clear
+    languages: [regex]
+    paths:
+      include: ["*.config"]
+    pattern-regex: '(?i)connectionString\s*=\s*["''][^\"''>]*\b(password|pwd)\s*=\s*(?!\s*[;\"''])[^;\"''>]+'
+    message: >-
+      Password del database in chiaro nel repo. Spostarla fuori dal repo e cambiarla: resta nella cronologia di git.
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: ["CWE-312: Cleartext Storage of Sensitive Information"]
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: HIGH
+
+  # ELENCO DEI FILE visibile
+  - id: webconfig-directory-browsing
+    languages: [regex]
+    paths:
+      include: ["*.config"]
+    pattern-regex: '(?i)<directoryBrowse\b[^>]*\benabled\s*=\s*["'']true["'']'
+    message: >-
+      directoryBrowse attivo: chiunque vede l'elenco dei file delle cartelle. Disattivarlo.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-548: Exposure of Information Through Directory Listing"]
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: MEDIUM
+
+  # CONTROLLO DEGLI HEADER disattivato
+  - id: webconfig-header-checking-disabled
+    languages: [regex]
+    paths:
+      include: ["*.config"]
+    pattern-regex: '(?i)\benableHeaderChecking\s*=\s*["'']false["'']'
+    message: >-
+      enableHeaderChecking="false": disattiva la protezione contro gli a capo negli header HTTP.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-113: Improper Neutralization of CRLF Sequences in HTTP Headers ('HTTP Request/Response Splitting')"]
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: MEDIUM
+
+  # CORS aperto a tutti i siti
+  - id: webconfig-cors-any-origin
+    languages: [regex]
+    paths:
+      include: ["*.config"]
+    pattern-regex: '(?i)<add\b[^>]*Access-Control-Allow-Origin[^>]*\bvalue\s*=\s*["'']\*["'']'
+    message: >-
+      Access-Control-Allow-Origin: * permette a qualsiasi sito di leggere le risposte. Indicare solo i siti ammessi.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-942: Permissive Cross-domain Policy with Untrusted Domains"]
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: MEDIUM

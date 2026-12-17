@@ -1,0 +1,45 @@
+#  TARGET DI OWASP ZAP (DAST) - step "DAST - OWASP ZAP" di azure-pipelines.yml
+#
+#
+#  FORMATO: una riga per target  ->  tipo;indirizzo
+#    spec;<URL o percorso nel repo di Swagger>
+#         ZAP API Scan (ATTIVO): prova davvero ad attaccare ogni endpoint della spec.
+#    url;<URL del sito/servizio>
+#         ZAP Baseline Scan (PASSIVO): naviga per 5 minuti e controlla header e risposte ma non attacca.
+#
+#
+# Scansione passiva: righe url;, ZAP Baseline
+#
+# 1. ZAP naviga il sito per al massimo 5 minuti (-m 5): segue i link e raccoglie le pagine.
+# 2. Fa richieste normali, come un browser, e analizza le risposte che riceve. Per esempio:
+#      - header di sicurezza mancanti
+#      - cookie poco protetti, cioè senza Secure, HttpOnly o SameSite
+#      - informazioni che escono, come la versione del server negli header, messaggi di errore con dettagli tecnici o commenti nell'HTML
+#      - HTTP senza HTTPS e contenuti misti
+#      - impostazioni CORS troppo larghe, per esempio Access-Control-Allow-Origin: *
+# Non modifica dati, quindi si può fare senza rischi anche su un sito vero.
+#
+# Scansione attiva: righe spec;, ZAP API Scan
+#
+# 1. ZAP legge dalla spec Swagger tutti gli endpoint e i loro parametri.
+# 2. Su ogni parametro di ogni endpoint prova a mettere dei valori costruiti per attaccare, e guarda come risponde il server. Le categorie principali:
+#      - SQL injection: valori come ' oppure ' OR '1'='1, o pause volute nella query. Se il server dà un errore SQL o risponde in modo diverso o più lento, il parametro finisce dentro la query senza protezione.
+#      - XSS: testo con <script>.... Se torna indietro nella risposta senza essere neutralizzato, è vulnerabile.
+#      - Command injection: caratteri come ; o | seguiti da comandi di sistema.
+#      - Path traversal: valori come ../../ per leggere file fuori dalla cartella prevista.
+#      - Altri casi: valori enormi, tipi sbagliati, caratteri speciali, per far uscire errori che rivelano dettagli interni.
+# 3. Fa anche tutti i controlli della scansione passiva sulle risposte che riceve.
+# Le richieste sono vere: se un endpoint POST o DELETE è raggiungibile, ZAP lo chiama davvero e può creare, modificare o cancellare dati. 
+# Per questo spec; va usato solo sul sito di test. 
+#
+# https://<sito-di-test>/swagger/ui/index --> pagina grafica 
+# https://<sito-di-test>/swagger/docs/v1 --> da dare a zap --> questa struttura è tipica di swagger ed è esplicitata nel Global.asax del progetto
+
+# -------------------------------------------------------------------------------------
+#  ESEMPI 
+# -------------------------------------------------------------------------------------
+# spec;https://<sito-di-test>/swagger/docs/v1
+# url;https://<sito-di-test>/
+#
+# Spec salvata dentro il repo (percorso relativo alla radice del repo):
+# spec;security/zap/openapi-esempio.json

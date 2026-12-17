@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "module": "commonjs",      // il formato dei moduli usato dall'estensione
+    "target": "ES2022",        // quanto puo' essere moderno il JavaScript prodotto
+    "lib": ["ES2022"],
+    "types": ["node"],         // riconosce le funzioni di Node.js (file, processi, ...)
+    "rootDir": "src",          // dove sta il codice che scriviamo
+    "outDir": "out",           // dove finisce quello compilato
+    "sourceMap": true,         // permette il debug sul .ts invece che sul .js
+    "strict": true,            // controlli severi: trova piu' errori prima
+    "noUnusedLocals": true     // segnala le variabili mai usate
+  },
+  "include": ["src"]
+}

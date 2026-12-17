@@ -1,0 +1,461 @@
+# Regole Semgrep custom: XSS in C# (ASP.NET WebForms, MVC, Core).
+#
+# PERCHE': il registry gratuito (p/csharp, p/default, p/xss, ...) non ha regole XSS per C#
+# classico: Response.Write, Label.Text, RegisterStartupScript ecc. non vengono controllati.
+# Queste regole valgono per TUTTI i file .cs del repo e per le pagine .aspx tradotte in C#
+# dallo script security/aspx_to_cs.py (<%= x %> diventa Response.Write(x)).
+#
+# Sono regole 'taint': seguono il dato dall'input dell'utente (source) a dove viene scritto
+# nella pagina (sink). Se lungo la strada passa da una codifica adatta (sanitizer) non segnalano.
+# Una regola per CONTESTO, perche' la codifica giusta cambia:
+#   csharp-xss-html        dato scritto nell'HTML        -> serve HtmlEncode
+#   csharp-xss-javascript  dato inserito in JavaScript   -> serve JavaScriptStringEncode (HtmlEncode NON basta)
+#   csharp-xss-url         dato usato come link/URL      -> serve UrlEncode (HtmlEncode NON ferma 'javascript:')
+#   csharp-xss-stored-audit dato letto dal DATABASE scritto nella pagina (XSS memorizzato) -> solo INFO, da verificare
+#
+# Limiti:
+#   - il dato viene seguito solo dentro lo stesso file;
+#   - Semgrep non vede il tipo dei controlli WebForms (e' nel .designer.cs), quindi si guarda il nome:
+#     .Text e .SelectedValue valgono per qualsiasi nome, tranne etichette, pulsanti e link (lbl, btn, lnk, ...);
+#     .Value e .SelectedItem solo con i PREFISSI soliti (txtNome, hidId, ddlTipo, ...).
+
+rules:
+
+  # 1) HTML
+  - id: csharp-xss-html
+    languages: [csharp]
+    mode: taint
+    message: >-
+      Input dell'utente scritto nella pagina senza codifica HTML (XSS). Usare
+      HttpUtility.HtmlEncode(...) (o <%: %> nelle pagine) prima di scriverlo.
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: ["CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"]
+      owasp: ["A03:2021 - Injection"]
+      confidence: MEDIUM
+      likelihood: HIGH
+      impact: HIGH
+    pattern-sources:
+      # parametri della request (anche via HttpContext.Current.Request / this.Request)
+      - pattern: Request[...]
+      - pattern: $CTX.Request[...]
+      - patterns:
+          - pattern-either:
+              - pattern: Request.$PROP
+              - pattern: $CTX.Request.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(QueryString|Form|Params|Cookies|Headers|ServerVariables|RawUrl|Url|UrlReferrer|PathInfo|UserAgent|Path|FilePath|InputStream)$
+      # controlli WebForms: il valore arriva dal browser con il postback
+      - patterns:
+          - pattern: $CTRL.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(Text|Value|SelectedValue|SelectedItem)$
+          - metavariable-regex:
+              metavariable: $CTRL
+              # metavariable-regex confronta dall'INIZIO del testo: '.*\.' accetta anche un prefisso,
+              # cosi' oltre a txtNome.Text si riconosce this.txtNome.Text
+              regex: (^|.*\.)(txt|tb|hid|hf|hdn|ddl|cmb|cbo|rdb|rbl|chk|cbl|sel|lst|inp|input)[A-Z0-9_]
+      # controlli con QUALSIASI altro nome (es. NomeUtente.Text, Provincia.SelectedValue): si controlla in piu'.
+      # Esclusi solo i prefissi dei controlli che l'utente non compila (etichette, pulsanti, link).
+      # '.Value' resta limitato ai prefissi qui sopra: lo hanno anche oggetti che non sono controlli.
+      - patterns:
+          - pattern: $CTRL.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(Text|SelectedValue)$
+          - metavariable-regex:
+              metavariable: $CTRL
+              # (?!System$): 'System.Text' e' una libreria di .NET (System.Text.Encoding), non una casella di testo
+              regex: ^(?!System$)(?!(.*\.)?(lbl|label|lit|ltl|btn|lnk|hl|lb[A-Z]))
+      # parametri string delle action MVC / ASP.NET Core
+      - patterns:
+          - pattern-inside: |
+              class $CLS : $BASE { ... }
+          - metavariable-regex:
+              metavariable: $BASE
+              regex: (Controller|ControllerBase|ApiController)$
+          - pattern-inside: |
+              public $RET $ACTION(..., string $P, ...) { ... }
+          - pattern: $P
+    pattern-sanitizers:
+      - pattern: $ENC.HtmlEncode(...)
+      - pattern: HtmlEncode(...)
+      - pattern: $ENC.HtmlAttributeEncode(...)
+      - pattern: $ENC.HtmlFormUrlEncode(...)
+      - pattern: $ENC.Encode(...)            # HtmlEncoder.Default.Encode (ASP.NET Core)
+      # conversioni a numero / data / Guid: eliminano qualsiasi markup
+      - pattern: int.Parse(...)
+      - pattern: long.Parse(...)
+      - pattern: decimal.Parse(...)
+      - pattern: double.Parse(...)
+      - pattern: Guid.Parse(...)
+      - pattern: DateTime.Parse(...)
+      - pattern: Convert.ToInt16(...)
+      - pattern: Convert.ToInt32(...)
+      - pattern: Convert.ToInt64(...)
+      - pattern: Convert.ToDecimal(...)
+      - pattern: Convert.ToDouble(...)
+      - pattern: Convert.ToDateTime(...)
+      - pattern: Convert.ToBoolean(...)
+      # Base64, cifratura e hash: l'output non puo' contenere markup
+      - pattern: Convert.ToBase64String(...)
+      - patterns:
+          - pattern-either:
+              - pattern: $X.$M(...)
+              - pattern: $M(...)
+          - metavariable-regex:
+              metavariable: $M
+              # La parola puo' stare ovunque nel nome del METODO (ComputeHash, AesEncrypt, ToBase64, ...):
+              #   (.*\.)?   salta l'eventuale classe davanti (Convert.ToBase64String), che non conta:
+              #              CryptoHash.Decrypt(x) NON e' un hash
+              #   (?!from)  esclude FromBase64String e simili: DEcodificano, quindi l'output puo' contenere markup
+              #   [^.]*     resto del nome del metodo, senza altri punti
+              regex: (?i)(.*\.)?(?!from)[^.]*(encrypt|hash|base64)[^.]*$
+      # risultati delle query: il dato arriva dal DATABASE, non direttamente dall'utente
+      # (l'XSS memorizzato e' coperto dalla regola csharp-xss-stored-audit)
+      - patterns:
+          - pattern: $DB.$M(...)
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(Query|QueryScalar|Procedure|ProcedureScalar|ExecuteReader|ExecuteScalar|ExecuteNonQuery|ExecuteDataSet|ExecuteDataTable|ExecuteQuery|ExecuteSqlRaw|FromSqlRaw|GetDataSet|GetDataTable|GetData|QueryFirst|QueryFirstOrDefault|QuerySingle|QuerySingleOrDefault)$
+    pattern-sinks:
+      - pattern: Response.Write(...)
+      - pattern: $CTX.Response.Write(...)
+      - pattern: Response.Output.Write(...)
+      - pattern: $CTX.Response.Output.Write(...)
+      - pattern: (HtmlTextWriter $W).Write(...)
+      - pattern: (HtmlTextWriter $W).WriteLine(...)
+      - pattern: new LiteralControl(...)
+      - pattern: Html.Raw(...)
+      - pattern: new HtmlString(...)
+      - pattern: MvcHtmlString.Create(...)
+      - patterns:
+          - pattern: $C.InnerHtml = $X
+          - focus-metavariable: $X
+      # Label.Text / Literal.Text NON codificano (TextBox.Text invece si', quindi escluso)
+      - patterns:
+          - pattern: $C.Text = $X
+          - metavariable-regex:
+              metavariable: $C
+              regex: ^(?!.*(^|\.)(txt|tb)[A-Z0-9_])
+          - focus-metavariable: $X
+
+  # 2) JAVASCRIPT
+  - id: csharp-xss-javascript
+    languages: [csharp]
+    mode: taint
+    message: >-
+      Input dell'utente inserito in codice JavaScript (XSS). HtmlEncode NON basta in questo contesto:
+      usare HttpUtility.JavaScriptStringEncode(...).
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: ["CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"]
+      owasp: ["A03:2021 - Injection"]
+      confidence: MEDIUM
+      likelihood: HIGH
+      impact: HIGH
+    pattern-sources:
+      # parametri della request (anche via HttpContext.Current.Request / this.Request)
+      - pattern: Request[...]
+      - pattern: $CTX.Request[...]
+      - patterns:
+          - pattern-either:
+              - pattern: Request.$PROP
+              - pattern: $CTX.Request.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(QueryString|Form|Params|Cookies|Headers|ServerVariables|RawUrl|Url|UrlReferrer|PathInfo|UserAgent|Path|FilePath|InputStream)$
+      # controlli WebForms: il valore arriva dal browser con il postback
+      - patterns:
+          - pattern: $CTRL.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(Text|Value|SelectedValue|SelectedItem)$
+          - metavariable-regex:
+              metavariable: $CTRL
+              # metavariable-regex confronta dall'INIZIO del testo: '.*\.' accetta anche un prefisso,
+              # cosi' oltre a txtNome.Text si riconosce this.txtNome.Text
+              regex: (^|.*\.)(txt|tb|hid|hf|hdn|ddl|cmb|cbo|rdb|rbl|chk|cbl|sel|lst|inp|input)[A-Z0-9_]
+      # controlli con QUALSIASI altro nome (es. NomeUtente.Text, Provincia.SelectedValue): si controlla in piu'.
+      # Esclusi solo i prefissi dei controlli che l'utente non compila (etichette, pulsanti, link).
+      # '.Value' resta limitato ai prefissi qui sopra: lo hanno anche oggetti che non sono controlli.
+      - patterns:
+          - pattern: $CTRL.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(Text|SelectedValue)$
+          - metavariable-regex:
+              metavariable: $CTRL
+              # (?!System$): 'System.Text' e' una libreria di .NET (System.Text.Encoding), non una casella di testo
+              regex: ^(?!System$)(?!(.*\.)?(lbl|label|lit|ltl|btn|lnk|hl|lb[A-Z]))
+      # parametri string delle action MVC / ASP.NET Core
+      - patterns:
+          - pattern-inside: |
+              class $CLS : $BASE { ... }
+          - metavariable-regex:
+              metavariable: $BASE
+              regex: (Controller|ControllerBase|ApiController)$
+          - pattern-inside: |
+              public $RET $ACTION(..., string $P, ...) { ... }
+          - pattern: $P
+    pattern-sanitizers:
+      - pattern: $ENC.JavaScriptStringEncode(...)
+      - pattern: $ENC.JavaScriptEncode(...)
+      - pattern: int.Parse(...)
+      - pattern: long.Parse(...)
+      - pattern: Guid.Parse(...)
+      - pattern: Convert.ToInt32(...)
+      - pattern: Convert.ToInt64(...)
+      - pattern: Convert.ToBoolean(...)
+      # Base64, cifratura e hash: l'output non puo' contenere markup
+      - pattern: Convert.ToBase64String(...)
+      - patterns:
+          - pattern-either:
+              - pattern: $X.$M(...)
+              - pattern: $M(...)
+          - metavariable-regex:
+              metavariable: $M
+              # La parola puo' stare ovunque nel nome del METODO (ComputeHash, AesEncrypt, ToBase64, ...):
+              #   (.*\.)?   salta l'eventuale classe davanti (Convert.ToBase64String), che non conta:
+              #              CryptoHash.Decrypt(x) NON e' un hash
+              #   (?!from)  esclude FromBase64String e simili: DEcodificano, quindi l'output puo' contenere markup
+              #   [^.]*     resto del nome del metodo, senza altri punti
+              regex: (?i)(.*\.)?(?!from)[^.]*(encrypt|hash|base64)[^.]*$
+      # risultati delle query: il dato arriva dal DATABASE, non direttamente dall'utente
+      # (l'XSS memorizzato e' coperto dalla regola csharp-xss-stored-audit)
+      - patterns:
+          - pattern: $DB.$M(...)
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(Query|QueryScalar|Procedure|ProcedureScalar|ExecuteReader|ExecuteScalar|ExecuteNonQuery|ExecuteDataSet|ExecuteDataTable|ExecuteQuery|ExecuteSqlRaw|FromSqlRaw|GetDataSet|GetDataTable|GetData|QueryFirst|QueryFirstOrDefault|QuerySingle|QuerySingleOrDefault)$
+    pattern-sinks:
+      - pattern: $CS.RegisterStartupScript(...)
+      - pattern: $CS.RegisterClientScriptBlock(...)
+      - patterns:
+          - pattern: $C.OnClientClick = $X
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-either:
+              - pattern: $C.Attributes.Add("$ATTR", $X)
+              - pattern: $C.Attributes["$ATTR"] = $X
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: (?i)^on
+          - focus-metavariable: $X
+
+  # 3) URL
+  - id: csharp-xss-url
+    languages: [csharp]
+    mode: taint
+    message: >-
+      Input dell'utente usato come URL di un link/immagine: con 'javascript:...' diventa XSS.
+      Validare che sia un URL relativo o http(s), oppure codificare il parametro con HttpUtility.UrlEncode(...).
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"]
+      owasp: ["A03:2021 - Injection"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+    pattern-sources:
+      # parametri della request (anche via HttpContext.Current.Request / this.Request)
+      - pattern: Request[...]
+      - pattern: $CTX.Request[...]
+      - patterns:
+          - pattern-either:
+              - pattern: Request.$PROP
+              - pattern: $CTX.Request.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(QueryString|Form|Params|Cookies|Headers|ServerVariables|RawUrl|Url|UrlReferrer|PathInfo|UserAgent|Path|FilePath|InputStream)$
+      # controlli WebForms: il valore arriva dal browser con il postback
+      - patterns:
+          - pattern: $CTRL.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(Text|Value|SelectedValue|SelectedItem)$
+          - metavariable-regex:
+              metavariable: $CTRL
+              # metavariable-regex confronta dall'INIZIO del testo: '.*\.' accetta anche un prefisso,
+              # cosi' oltre a txtNome.Text si riconosce this.txtNome.Text
+              regex: (^|.*\.)(txt|tb|hid|hf|hdn|ddl|cmb|cbo|rdb|rbl|chk|cbl|sel|lst|inp|input)[A-Z0-9_]
+      # controlli con QUALSIASI altro nome (es. NomeUtente.Text, Provincia.SelectedValue): si controlla in piu'.
+      # Esclusi solo i prefissi dei controlli che l'utente non compila (etichette, pulsanti, link).
+      # '.Value' resta limitato ai prefissi qui sopra: lo hanno anche oggetti che non sono controlli.
+      - patterns:
+          - pattern: $CTRL.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(Text|SelectedValue)$
+          - metavariable-regex:
+              metavariable: $CTRL
+              # (?!System$): 'System.Text' e' una libreria di .NET (System.Text.Encoding), non una casella di testo
+              regex: ^(?!System$)(?!(.*\.)?(lbl|label|lit|ltl|btn|lnk|hl|lb[A-Z]))
+      # parametri string delle action MVC / ASP.NET Core
+      - patterns:
+          - pattern-inside: |
+              class $CLS : $BASE { ... }
+          - metavariable-regex:
+              metavariable: $BASE
+              regex: (Controller|ControllerBase|ApiController)$
+          - pattern-inside: |
+              public $RET $ACTION(..., string $P, ...) { ... }
+          - pattern: $P
+    pattern-sanitizers:
+      - pattern: $ENC.UrlEncode(...)
+      - pattern: $ENC.UrlPathEncode(...)
+      - pattern: Uri.EscapeDataString(...)
+      - pattern: int.Parse(...)
+      - pattern: Guid.Parse(...)
+      - pattern: Convert.ToInt32(...)
+      - pattern: Convert.ToInt64(...)
+      # Base64, cifratura e hash: l'output non puo' contenere markup
+      - pattern: Convert.ToBase64String(...)
+      - patterns:
+          - pattern-either:
+              - pattern: $X.$M(...)
+              - pattern: $M(...)
+          - metavariable-regex:
+              metavariable: $M
+              # La parola puo' stare ovunque nel nome del METODO (ComputeHash, AesEncrypt, ToBase64, ...):
+              #   (.*\.)?   salta l'eventuale classe davanti (Convert.ToBase64String), che non conta:
+              #              CryptoHash.Decrypt(x) NON e' un hash
+              #   (?!from)  esclude FromBase64String e simili: DEcodificano, quindi l'output puo' contenere markup
+              #   [^.]*     resto del nome del metodo, senza altri punti
+              regex: (?i)(.*\.)?(?!from)[^.]*(encrypt|hash|base64)[^.]*$
+      # risultati delle query: il dato arriva dal DATABASE, non direttamente dall'utente
+      # (l'XSS memorizzato e' coperto dalla regola csharp-xss-stored-audit)
+      - patterns:
+          - pattern: $DB.$M(...)
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(Query|QueryScalar|Procedure|ProcedureScalar|ExecuteReader|ExecuteScalar|ExecuteNonQuery|ExecuteDataSet|ExecuteDataTable|ExecuteQuery|ExecuteSqlRaw|FromSqlRaw|GetDataSet|GetDataTable|GetData|QueryFirst|QueryFirstOrDefault|QuerySingle|QuerySingleOrDefault)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $C.NavigateUrl = $X
+              - pattern: $C.ImageUrl = $X
+              - pattern: $C.HRef = $X
+              - pattern: $C.Src = $X
+              - pattern: $C.PostBackUrl = $X
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-either:
+              - pattern: $C.Attributes.Add("$ATTR", $X)
+              - pattern: $C.Attributes["$ATTR"] = $X
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: (?i)^(href|src|action|formaction)$
+          - focus-metavariable: $X
+
+  # 4) XSS MEMORIZZATO (audit)
+  - id: csharp-xss-stored-audit
+    languages: [csharp]
+    mode: taint
+    message: >-
+      Dato letto dal database scritto nella pagina senza codifica HTML. Se il campo puo' essere
+      modificato da un utente (nomi, descrizioni, messaggi) e' un XSS memorizzato: usare
+      HttpUtility.HtmlEncode(...) o <%#: Eval(...) %>. Se e' un ID/numero/data interno si puo' ignorare.
+    severity: INFO
+    metadata:
+      category: security
+      subcategory: [audit]
+      cwe: ["CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"]
+      confidence: LOW
+      likelihood: LOW
+      impact: HIGH
+    pattern-sources:
+      - pattern: Eval(...)
+      - pattern: DataBinder.Eval(...)
+      # Bind("campo") mostra il dato come Eval, ma serve anche a salvarlo: stesso rischio
+      - pattern: Bind(...)
+      # valore singolo letto dal database: DBCaller.QueryScalar(...), cmd.ExecuteScalar()
+      - patterns:
+          - pattern: $DB.$M(...)
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(QueryScalar|ProcedureScalar|ExecuteScalar)$
+      # campo letto per nome da una variabile qualsiasi: cliente["nome"], riga["note"].
+      # Esclusi gli oggetti che non sono righe del database (sessione, configurazione, attributi HTML, ...)
+      - patterns:
+          - pattern: $R["..."]
+          - metavariable-regex:
+              metavariable: $R
+              regex: (?i)^(?!(.*\.)?(request|querystring|form|params|cookies|headers|servervariables|session|viewstate|application|cache|items|appsettings|connectionstrings|attributes|style|parameters)$)
+      - pattern: $R.GetString(...)
+      - pattern: $R.GetValue(...)
+      - patterns:
+          - pattern: $R[...]
+          - metavariable-regex:
+              metavariable: $R
+              # '.*\.' accetta anche un prefisso: oltre a reader["nome"] e row["nome"]
+              # si riconosce dt.Rows[0]["nome"] (DataTable)
+              regex: (?i)(^|.*\.)(dr|row|reader|rdr|sdr|datareader|datarow)
+    pattern-sanitizers:
+      - pattern: $ENC.HtmlEncode(...)
+      - pattern: HtmlEncode(...)
+      - pattern: $ENC.HtmlAttributeEncode(...)
+      - pattern: $ENC.HtmlFormUrlEncode(...)
+      - pattern: $ENC.Encode(...)            # HtmlEncoder.Default.Encode (ASP.NET Core)
+      # conversioni a numero / data / Guid: eliminano qualsiasi markup
+      - pattern: int.Parse(...)
+      - pattern: long.Parse(...)
+      - pattern: decimal.Parse(...)
+      - pattern: double.Parse(...)
+      - pattern: Guid.Parse(...)
+      - pattern: DateTime.Parse(...)
+      - pattern: Convert.ToInt16(...)
+      - pattern: Convert.ToInt32(...)
+      - pattern: Convert.ToInt64(...)
+      - pattern: Convert.ToDecimal(...)
+      - pattern: Convert.ToDouble(...)
+      - pattern: Convert.ToDateTime(...)
+      - pattern: Convert.ToBoolean(...)
+      # Base64, cifratura e hash: l'output non puo' contenere markup
+      - pattern: Convert.ToBase64String(...)
+      - patterns:
+          - pattern-either:
+              - pattern: $X.$M(...)
+              - pattern: $M(...)
+          - metavariable-regex:
+              metavariable: $M
+              # La parola puo' stare ovunque nel nome del METODO (ComputeHash, AesEncrypt, ToBase64, ...):
+              #   (.*\.)?   salta l'eventuale classe davanti (Convert.ToBase64String), che non conta:
+              #              CryptoHash.Decrypt(x) NON e' un hash
+              #   (?!from)  esclude FromBase64String e simili: DEcodificano, quindi l'output puo' contenere markup
+              #   [^.]*     resto del nome del metodo, senza altri punti
+              regex: (?i)(.*\.)?(?!from)[^.]*(encrypt|hash|base64)[^.]*$
+      # risultati delle query: il dato arriva dal DATABASE, non direttamente dall'utente
+      # (l'XSS memorizzato e' coperto dalla regola csharp-xss-stored-audit)
+      - patterns:
+          - pattern: $DB.$M(...)
+          - metavariable-regex:
+              metavariable: $M
+              # QueryScalar, ProcedureScalar ed ExecuteScalar NON sono qui: sono tra le sorgenti, restituiscono il dato
+              regex: ^(Query|Procedure|ExecuteReader|ExecuteNonQuery|ExecuteDataSet|ExecuteDataTable|ExecuteQuery|ExecuteSqlRaw|FromSqlRaw|GetDataSet|GetDataTable|GetData|QueryFirst|QueryFirstOrDefault|QuerySingle|QuerySingleOrDefault)$
+    pattern-sinks:
+      - pattern: Response.Write(...)
+      - pattern: $CTX.Response.Write(...)
+      - pattern: Response.Output.Write(...)
+      - pattern: $CTX.Response.Output.Write(...)
+      - pattern: (HtmlTextWriter $W).Write(...)
+      - pattern: (HtmlTextWriter $W).WriteLine(...)
+      - pattern: new LiteralControl(...)
+      - pattern: Html.Raw(...)
+      - pattern: new HtmlString(...)
+      - pattern: MvcHtmlString.Create(...)
+      - patterns:
+          - pattern: $C.InnerHtml = $X
+          - focus-metavariable: $X
+      # Label.Text / Literal.Text NON codificano (TextBox.Text invece si', quindi escluso)
+      - patterns:
+          - pattern: $C.Text = $X
+          - metavariable-regex:
+              metavariable: $C
+              regex: ^(?!.*(^|\.)(txt|tb)[A-Z0-9_])
+          - focus-metavariable: $X

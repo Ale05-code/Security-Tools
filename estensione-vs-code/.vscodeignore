@@ -1,0 +1,11 @@
+# File che NON vanno nel pacchetto .vsix
+.vscode/**
+src/**
+script/**
+node_modules/**
+tsconfig.json
+package-lock.json
+.gitignore
+**/*.map
+**/*.vsix
+COME-FUNZIONA-UN-ESTENSIONE.md

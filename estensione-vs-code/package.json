@@ -1,0 +1,318 @@
+{
+  "name": "security-tools",
+  "displayName": "Security Tools",
+  "description": "Segnala le vulnerabilità nel codice mentre lo scrivi, anche nelle pagine ASP.NET WebForms (.aspx)",
+  "version": "0.3.0",
+  "publisher": "Ale05-code",
+  "author": {
+    "name": "Ale05-code"
+  },
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Linters"
+  ],
+  "keywords": [
+    "security",
+    "semgrep",
+    "webforms",
+    "aspx",
+    "csharp"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "L'estensione lancia Semgrep e Python, quindi funziona solo nelle cartelle di cui ti fidi."
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "securityTools.controllaFile",
+        "title": "Controlla questo file",
+        "category": "Security Tools",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "securityTools.controllaModificati",
+        "title": "Controlla i file modificati (git)",
+        "category": "Security Tools",
+        "icon": "$(git-compare)"
+      },
+      {
+        "command": "securityTools.controllaCartella",
+        "title": "Controlla tutta la cartella",
+        "category": "Security Tools",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "securityTools.filtra",
+        "title": "Scegli quali segnalazioni mostrare",
+        "category": "Security Tools",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "securityTools.cancellaSegnalazioni",
+        "title": "Cancella le segnalazioni",
+        "category": "Security Tools",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "securityTools.ripristinaIgnorate",
+        "title": "Ripristina le segnalazioni ignorate",
+        "category": "Security Tools"
+      },
+      {
+        "command": "securityTools.verificaInstallazione",
+        "title": "Verifica l'installazione",
+        "category": "Security Tools"
+      },
+      {
+        "command": "securityTools.mostraRegistro",
+        "title": "Mostra il registro",
+        "category": "Security Tools"
+      },
+      {
+        "command": "securityTools.comeSiCorregge",
+        "title": "Come si corregge",
+        "category": "Security Tools",
+        "icon": "$(book)"
+      },
+      {
+        "command": "securityTools.ignora",
+        "title": "Ignora questa segnalazione",
+        "category": "Security Tools",
+        "icon": "$(eye-closed)"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "securityTools.comeSiCorregge",
+          "when": "false"
+        },
+        {
+          "command": "securityTools.ignora",
+          "when": "false"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "securityTools.controllaFile",
+          "when": "resourceScheme == file",
+          "group": "1_modification"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "securityTools.controllaFile",
+          "when": "resourceScheme == file && !explorerResourceIsFolder",
+          "group": "7_modification@9"
+        },
+        {
+          "command": "securityTools.controllaCartella",
+          "when": "resourceScheme == file && explorerResourceIsFolder",
+          "group": "7_modification@9"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "securityTools.controllaModificati",
+          "when": "view == securityTools.elenco",
+          "group": "navigation@1"
+        },
+        {
+          "command": "securityTools.controllaCartella",
+          "when": "view == securityTools.elenco",
+          "group": "navigation@2"
+        },
+        {
+          "command": "securityTools.filtra",
+          "when": "view == securityTools.elenco",
+          "group": "navigation@3"
+        },
+        {
+          "command": "securityTools.cancellaSegnalazioni",
+          "when": "view == securityTools.elenco",
+          "group": "navigation@4"
+        },
+        {
+          "command": "securityTools.ripristinaIgnorate",
+          "when": "view == securityTools.elenco",
+          "group": "1_altro@1"
+        },
+        {
+          "command": "securityTools.verificaInstallazione",
+          "when": "view == securityTools.elenco",
+          "group": "1_altro@2"
+        },
+        {
+          "command": "securityTools.mostraRegistro",
+          "when": "view == securityTools.elenco",
+          "group": "1_altro@3"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "securityTools.comeSiCorregge",
+          "when": "view =~ /^securityTools\\.elenco/ && viewItem == segnalazione",
+          "group": "inline@1"
+        },
+        {
+          "command": "securityTools.ignora",
+          "when": "view =~ /^securityTools\\.elenco/ && viewItem == segnalazione",
+          "group": "inline@2"
+        },
+        {
+          "command": "securityTools.controllaFile",
+          "when": "view =~ /^securityTools\\.elenco/ && viewItem == file",
+          "group": "inline@1"
+        },
+        {
+          "command": "securityTools.comeSiCorregge",
+          "when": "view =~ /^securityTools\\.elenco/ && viewItem == segnalazione",
+          "group": "1_azioni@1"
+        },
+        {
+          "command": "securityTools.ignora",
+          "when": "view =~ /^securityTools\\.elenco/ && viewItem == segnalazione",
+          "group": "1_azioni@2"
+        }
+      ]
+    },
+    "viewsContainers": {
+      "panel": [
+        {
+          "id": "securityTools",
+          "title": "Sicurezza",
+          "icon": "$(shield)"
+        }
+      ],
+      "activitybar": [
+        {
+          "id": "securityToolsLaterale",
+          "title": "Security Tools",
+          "icon": "immagini/barra-laterale.svg"
+        }
+      ]
+    },
+    "views": {
+      "securityTools": [
+        {
+          "id": "securityTools.elenco",
+          "name": "Segnalazioni",
+          "icon": "$(shield)"
+        }
+      ],
+      "securityToolsLaterale": [
+        {
+          "id": "securityTools.azioni",
+          "name": "Azioni",
+          "icon": "$(shield)"
+        },
+        {
+          "id": "securityTools.elencoLaterale",
+          "name": "Segnalazioni",
+          "icon": "$(shield)"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "securityTools.elenco",
+        "contents": "Nessuna segnalazione da mostrare.\nIl controllo parte da solo quando salvi un file, oppure:\n[Controlla il file aperto](command:securityTools.controllaFile)\n[Controlla i file modificati](command:securityTools.controllaModificati)\n[Controlla tutta la cartella](command:securityTools.controllaCartella)"
+      },
+      {
+        "view": "securityTools.elencoLaterale",
+        "contents": "Nessuna segnalazione da mostrare.\nIl controllo parte da solo quando salvi un file, oppure usa i pulsanti qui sopra."
+      }
+    ],
+    "configuration": {
+      "title": "Security Tools",
+      "properties": {
+        "securityTools.controllaAlSalvataggio": {
+          "type": "boolean",
+          "default": true,
+          "description": "Controlla il file ogni volta che viene salvato."
+        },
+        "securityTools.controllaAllApertura": {
+          "type": "boolean",
+          "default": false,
+          "description": "Controlla il file anche quando lo apri, la prima volta."
+        },
+        "securityTools.avvisoAFineControllo": {
+          "type": "boolean",
+          "default": true,
+          "description": "Dopo un salvataggio mostra un avviso in basso a destra se nel file ci sono segnalazioni nuove."
+        },
+        "securityTools.gravitaMinima": {
+          "type": "string",
+          "enum": [
+            "INFO",
+            "WARNING",
+            "ERROR"
+          ],
+          "enumDescriptions": [
+            "Mostra tutto",
+            "Nasconde le segnalazioni da verificare a mano (INFO)",
+            "Mostra solo i problemi più gravi"
+          ],
+          "default": "INFO",
+          "description": "Le segnalazioni meno gravi di questo livello non vengono mostrate."
+        },
+        "securityTools.usaRegoleStandard": {
+          "type": "boolean",
+          "default": true,
+          "description": "Oltre alle regole dell'estensione usa anche quelle standard di Semgrep per il linguaggio del file. Serve internet: vengono scaricate le regole, il codice non viene inviato."
+        },
+        "securityTools.cartelleIgnorate": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "node_modules",
+            "lib",
+            "bin",
+            "obj",
+            "packages",
+            "roslyn"
+          ],
+          "description": "Cartelle da saltare nei controlli automatici e in quelli di più file (librerie di terzi, file compilati). Accetta anche percorsi, per esempio js/plugins/tinymce."
+        },
+        "securityTools.percorsoSemgrep": {
+          "type": "string",
+          "default": "semgrep",
+          "scope": "machine",
+          "description": "Comando o percorso completo di Semgrep. Da cambiare solo se non viene trovato."
+        },
+        "securityTools.percorsoPython": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Comando o percorso completo di Python 3. Vuoto = python su Windows, python3 sugli altri sistemi."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "copia-risorse": "node ./script/copia-risorse.js",
+    "compile": "npm run copia-risorse && tsc -p ./ && node ./script/controlla-schede.js",
+    "watch": "tsc -watch -p ./",
+    "vscode:prepublish": "npm run compile"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "~1.90.0",
+    "typescript": "^5.4.0"
+  },
+  "icon": "immagini/icona.png"
+}

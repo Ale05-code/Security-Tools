@@ -1,0 +1,8 @@
+# Librerie scaricate da npm
+node_modules/
+# File generati dalla compilazione
+out/
+# Copia di ../security fatta da script/copia-risorse.js: l'originale e' la'
+risorse/
+# Pacchetti creati con vsce
+*.vsix

@@ -1,0 +1,11 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "compila",          // richiamato da preLaunchTask in launch.json
+      "type": "npm",
+      "script": "compile",         // copia le regole e trasforma il TypeScript in JavaScript
+      "problemMatcher": "$tsc"     // gli errori finiscono nel pannello Problemi
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+token.txt
+*TOKEN*.txt
+*.secret
+.env
+roba_vecchia/
+security/zap/token.txt
+
+# File generati
+__pycache__/
+*.pyc

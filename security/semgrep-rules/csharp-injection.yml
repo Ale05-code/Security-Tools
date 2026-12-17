@@ -1,0 +1,350 @@
+# Regole Semgrep custom: dati dell'utente usati in query SQL, percorsi di file e redirect (C#).
+#
+# PERCHE': le regole del registry conoscono solo le classi standard (SqlCommand, ...). Se il progetto
+# usa una classe propria per il database (es. DBCaller.Query) non segnalano nulla.
+# Qui si guarda il NOME DEL METODO (Query, ExecuteScalar, ...), quindi vale per qualsiasi classe e progetto.
+#
+#   csharp-sqli-user-input      input dell'utente dentro il TESTO di una query      -> usare i parametri
+#   csharp-sqli-concat-audit    query costruita unendo pezzi variabili              -> solo INFO, da verificare
+#   csharp-path-traversal       input dell'utente usato come percorso di un file    -> Path.GetFileName + controllo
+#   csharp-open-redirect        input dell'utente usato come indirizzo di redirect  -> accettare solo pagine interne
+#
+# Funzionano come quelle di csharp-xss.yml (taint: sorgente -> destinazione) e hanno gli stessi limiti:
+# il dato viene seguito solo dentro lo stesso file.
+
+rules:
+
+  # 1) SQL INJECTION con input dell'utente
+  - id: csharp-sqli-user-input
+    languages: [csharp]
+    mode: taint
+    message: >-
+      Input dell'utente inserito nel testo di una query SQL (SQL injection). Passarlo come parametro:
+      DBCaller.Query("... WHERE id = @id", valore) invece di unirlo al testo con '+'.
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: ["CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"]
+      owasp: ["A03:2021 - Injection"]
+      confidence: MEDIUM
+      likelihood: HIGH
+      impact: HIGH
+    pattern-sources:
+      # parametri della request (anche via HttpContext.Current.Request / this.Request)
+      - pattern: Request[...]
+      - pattern: $CTX.Request[...]
+      - patterns:
+          - pattern-either:
+              - pattern: Request.$PROP
+              - pattern: $CTX.Request.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(QueryString|Form|Params|Cookies|Headers|ServerVariables|RawUrl|Url|UrlReferrer|PathInfo|UserAgent|Path|FilePath|InputStream)$
+      # controlli WebForms: il valore arriva dal browser con il postback
+      - patterns:
+          - pattern: $CTRL.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(Text|Value|SelectedValue|SelectedItem)$
+          - metavariable-regex:
+              metavariable: $CTRL
+              # metavariable-regex confronta dall'INIZIO del testo: '.*\.' accetta anche un prefisso,
+              # cosi' oltre a txtNome.Text si riconosce this.txtNome.Text
+              regex: (^|.*\.)(txt|tb|hid|hf|hdn|ddl|cmb|cbo|rdb|rbl|chk|cbl|sel|lst|inp|input)[A-Z0-9_]
+      # controlli con QUALSIASI altro nome (es. NomeUtente.Text, Provincia.SelectedValue): si controlla in piu'.
+      # Esclusi solo i prefissi dei controlli che l'utente non compila (etichette, pulsanti, link).
+      # '.Value' resta limitato ai prefissi qui sopra: lo hanno anche oggetti che non sono controlli.
+      - patterns:
+          - pattern: $CTRL.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(Text|SelectedValue)$
+          - metavariable-regex:
+              metavariable: $CTRL
+              # (?!System$): 'System.Text' e' una libreria di .NET (System.Text.Encoding), non una casella di testo
+              regex: ^(?!System$)(?!(.*\.)?(lbl|label|lit|ltl|btn|lnk|hl|lb[A-Z]))
+      # parametri string delle action MVC / ASP.NET Core
+      - patterns:
+          - pattern-inside: |
+              class $CLS : $BASE { ... }
+          - metavariable-regex:
+              metavariable: $BASE
+              regex: (Controller|ControllerBase|ApiController)$
+          - pattern-inside: |
+              public $RET $ACTION(..., string $P, ...) { ... }
+          - pattern: $P
+    pattern-sanitizers:
+      # conversioni a numero / data / Guid: non possono contenere testo SQL o percorsi
+      - pattern: int.Parse(...)
+      - pattern: long.Parse(...)
+      - pattern: decimal.Parse(...)
+      - pattern: double.Parse(...)
+      - pattern: Guid.Parse(...)
+      - pattern: DateTime.Parse(...)
+      - pattern: bool.Parse(...)
+      - pattern: Convert.ToInt16(...)
+      - pattern: Convert.ToInt32(...)
+      - pattern: Convert.ToInt64(...)
+      - pattern: Convert.ToDecimal(...)
+      - pattern: Convert.ToDouble(...)
+      - pattern: Convert.ToDateTime(...)
+      - pattern: Convert.ToBoolean(...)
+    pattern-sinks:
+      # classi che eseguono query, comprese quelle scritte da noi (DBCaller.Query, ...), Dapper ed Entity Framework.
+      # Conta solo il PRIMO argomento ($Q, il testo della query): i valori passati dopo sono parametri, quindi sicuri
+      - patterns:
+          - pattern: $DB.$M($Q, ...)
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(Query|QueryScalar|Procedure|ProcedureScalar|ExecuteReader|ExecuteScalar|ExecuteNonQuery|ExecuteDataSet|ExecuteDataTable|ExecuteQuery|ExecuteSqlRaw|ExecuteSqlRawAsync|FromSqlRaw|GetDataSet|GetDataTable|QueryAsync|QueryFirst|QueryFirstOrDefault|QuerySingle|QuerySingleOrDefault|Execute|ExecuteAsync|SqlQuery|ExecuteSqlCommand)$
+          - focus-metavariable: $Q
+      # ADO.NET standard
+      - patterns:
+          - pattern-either:
+              - pattern: new SqlCommand($Q, ...)
+              - pattern: new SqlDataAdapter($Q, ...)
+              - pattern: new OleDbCommand($Q, ...)
+              - pattern: new OdbcCommand($Q, ...)
+              - pattern: $C.CommandText = $Q
+          - focus-metavariable: $Q
+
+  # 2) QUERY COSTRUITE UNENDO TESTO (audit)
+  - id: csharp-sqli-concat-audit
+    languages: [csharp]
+    mode: taint
+    message: >-
+      Query SQL costruita unendo pezzi variabili. Controllare da dove arrivano: se un valore puo' essere
+      scelto da un utente e' una SQL injection, usare i parametri. Se sono numeri o testo fisso si puo' ignorare.
+    severity: INFO
+    metadata:
+      category: security
+      subcategory: [audit]
+      cwe: ["CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"]
+      owasp: ["A03:2021 - Injection"]
+      confidence: LOW
+      likelihood: LOW
+      impact: HIGH
+    pattern-sources:
+      # testo + variabile. In Semgrep "..." vale anche per piu' testi fissi uniti tra loro: quelli non si segnalano
+      - patterns:
+          - pattern: $A + $B
+          - pattern-not: '"..."'
+      # $"... {variabile} ..." e string.Format(...)
+      - pattern: $"...{$X}..."
+      - pattern: string.Format(...)
+      - pattern: String.Format(...)
+      # query += variabile: da qui in poi la variabile $V e' da controllare (by-side-effect)
+      - patterns:
+          - pattern: $V += $B
+          - pattern-not: $V += "..."
+          - focus-metavariable: $V
+        by-side-effect: true
+    pattern-sinks:
+      # classi che eseguono query, comprese quelle scritte da noi (DBCaller.Query, ...), Dapper ed Entity Framework.
+      # Conta solo il PRIMO argomento ($Q, il testo della query): i valori passati dopo sono parametri, quindi sicuri
+      - patterns:
+          - pattern: $DB.$M($Q, ...)
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(Query|QueryScalar|Procedure|ProcedureScalar|ExecuteReader|ExecuteScalar|ExecuteNonQuery|ExecuteDataSet|ExecuteDataTable|ExecuteQuery|ExecuteSqlRaw|ExecuteSqlRawAsync|FromSqlRaw|GetDataSet|GetDataTable|QueryAsync|QueryFirst|QueryFirstOrDefault|QuerySingle|QuerySingleOrDefault|Execute|ExecuteAsync|SqlQuery|ExecuteSqlCommand)$
+          - focus-metavariable: $Q
+      # ADO.NET standard
+      - patterns:
+          - pattern-either:
+              - pattern: new SqlCommand($Q, ...)
+              - pattern: new SqlDataAdapter($Q, ...)
+              - pattern: new OleDbCommand($Q, ...)
+              - pattern: new OdbcCommand($Q, ...)
+              - pattern: $C.CommandText = $Q
+          - focus-metavariable: $Q
+
+  # 3) PERCORSI DI FILE (path traversal)
+  - id: csharp-path-traversal
+    languages: [csharp]
+    mode: taint
+    message: >-
+      Input dell'utente usato come percorso di un file: con '../' si possono leggere, sovrascrivere o
+      cancellare altri file del server. Usare Path.GetFileName(...) e controllare la cartella.
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: ["CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"]
+      owasp: ["A01:2021 - Broken Access Control"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+    pattern-sources:
+      # parametri della request (anche via HttpContext.Current.Request / this.Request)
+      - pattern: Request[...]
+      - pattern: $CTX.Request[...]
+      - patterns:
+          - pattern-either:
+              - pattern: Request.$PROP
+              - pattern: $CTX.Request.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(QueryString|Form|Params|Cookies|Headers|ServerVariables|RawUrl|Url|UrlReferrer|PathInfo|UserAgent|Path|FilePath|InputStream)$
+      # controlli WebForms: il valore arriva dal browser con il postback
+      - patterns:
+          - pattern: $CTRL.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(Text|Value|SelectedValue|SelectedItem)$
+          - metavariable-regex:
+              metavariable: $CTRL
+              # metavariable-regex confronta dall'INIZIO del testo: '.*\.' accetta anche un prefisso,
+              # cosi' oltre a txtNome.Text si riconosce this.txtNome.Text
+              regex: (^|.*\.)(txt|tb|hid|hf|hdn|ddl|cmb|cbo|rdb|rbl|chk|cbl|sel|lst|inp|input)[A-Z0-9_]
+      # controlli con QUALSIASI altro nome (es. NomeUtente.Text, Provincia.SelectedValue): si controlla in piu'.
+      # Esclusi solo i prefissi dei controlli che l'utente non compila (etichette, pulsanti, link).
+      # '.Value' resta limitato ai prefissi qui sopra: lo hanno anche oggetti che non sono controlli.
+      - patterns:
+          - pattern: $CTRL.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(Text|SelectedValue)$
+          - metavariable-regex:
+              metavariable: $CTRL
+              # (?!System$): 'System.Text' e' una libreria di .NET (System.Text.Encoding), non una casella di testo
+              regex: ^(?!System$)(?!(.*\.)?(lbl|label|lit|ltl|btn|lnk|hl|lb[A-Z]))
+      # parametri string delle action MVC / ASP.NET Core
+      - patterns:
+          - pattern-inside: |
+              class $CLS : $BASE { ... }
+          - metavariable-regex:
+              metavariable: $BASE
+              regex: (Controller|ControllerBase|ApiController)$
+          - pattern-inside: |
+              public $RET $ACTION(..., string $P, ...) { ... }
+          - pattern: $P
+    pattern-sanitizers:
+      # conversioni a numero / data / Guid: non possono contenere testo SQL o percorsi
+      - pattern: int.Parse(...)
+      - pattern: long.Parse(...)
+      - pattern: decimal.Parse(...)
+      - pattern: double.Parse(...)
+      - pattern: Guid.Parse(...)
+      - pattern: DateTime.Parse(...)
+      - pattern: bool.Parse(...)
+      - pattern: Convert.ToInt16(...)
+      - pattern: Convert.ToInt32(...)
+      - pattern: Convert.ToInt64(...)
+      - pattern: Convert.ToDecimal(...)
+      - pattern: Convert.ToDouble(...)
+      - pattern: Convert.ToDateTime(...)
+      - pattern: Convert.ToBoolean(...)
+      # tiene solo il nome del file e toglie le cartelle, '../' compreso
+      - pattern: Path.GetFileName(...)
+      - pattern: System.IO.Path.GetFileName(...)
+    pattern-sinks:
+      # File.ReadAllText, File.Delete, Directory.GetFiles, ... (anche con System.IO. davanti)
+      - patterns:
+          - pattern-either:
+              - pattern: File.$M($F, ...)
+              - pattern: System.IO.File.$M($F, ...)
+              - pattern: Directory.$M($F, ...)
+              - pattern: System.IO.Directory.$M($F, ...)
+              - pattern: new FileStream($F, ...)
+              - pattern: new StreamReader($F, ...)
+              - pattern: new StreamWriter($F, ...)
+              - pattern: new FileInfo($F)
+          # StreamReader(Request.InputStream) legge il corpo della richiesta, non un file del server
+          - metavariable-regex:
+              metavariable: $F
+              regex: ^(?!.*InputStream$)
+          - focus-metavariable: $F
+      # file mandati al browser e file caricati
+      - pattern: Response.WriteFile(...)
+      - pattern: Response.TransmitFile(...)
+      - pattern: $CTX.Response.WriteFile(...)
+      - pattern: $CTX.Response.TransmitFile(...)
+      - patterns:
+          - pattern: $U.SaveAs($F, ...)
+          - focus-metavariable: $F
+
+  # 4) REDIRECT verso indirizzi scelti dall'utente
+  - id: csharp-open-redirect
+    languages: [csharp]
+    mode: taint
+    message: >-
+      Input dell'utente usato come indirizzo di un redirect: un link del nostro sito puo' portare a un sito
+      falso (phishing). Accettare solo pagine interne.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-601: URL Redirection to Untrusted Site ('Open Redirect')"]
+      owasp: ["A01:2021 - Broken Access Control"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+    pattern-sources:
+      # parametri della request (anche via HttpContext.Current.Request / this.Request)
+      - pattern: Request[...]
+      - pattern: $CTX.Request[...]
+      - patterns:
+          - pattern-either:
+              - pattern: Request.$PROP
+              - pattern: $CTX.Request.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(QueryString|Form|Params|Cookies|Headers|ServerVariables|RawUrl|Url|UrlReferrer|PathInfo|UserAgent|Path|FilePath|InputStream)$
+      # controlli WebForms: il valore arriva dal browser con il postback
+      - patterns:
+          - pattern: $CTRL.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(Text|Value|SelectedValue|SelectedItem)$
+          - metavariable-regex:
+              metavariable: $CTRL
+              # metavariable-regex confronta dall'INIZIO del testo: '.*\.' accetta anche un prefisso,
+              # cosi' oltre a txtNome.Text si riconosce this.txtNome.Text
+              regex: (^|.*\.)(txt|tb|hid|hf|hdn|ddl|cmb|cbo|rdb|rbl|chk|cbl|sel|lst|inp|input)[A-Z0-9_]
+      # controlli con QUALSIASI altro nome (es. NomeUtente.Text, Provincia.SelectedValue): si controlla in piu'.
+      # Esclusi solo i prefissi dei controlli che l'utente non compila (etichette, pulsanti, link).
+      # '.Value' resta limitato ai prefissi qui sopra: lo hanno anche oggetti che non sono controlli.
+      - patterns:
+          - pattern: $CTRL.$PROP
+          - metavariable-regex:
+              metavariable: $PROP
+              regex: ^(Text|SelectedValue)$
+          - metavariable-regex:
+              metavariable: $CTRL
+              # (?!System$): 'System.Text' e' una libreria di .NET (System.Text.Encoding), non una casella di testo
+              regex: ^(?!System$)(?!(.*\.)?(lbl|label|lit|ltl|btn|lnk|hl|lb[A-Z]))
+      # parametri string delle action MVC / ASP.NET Core
+      - patterns:
+          - pattern-inside: |
+              class $CLS : $BASE { ... }
+          - metavariable-regex:
+              metavariable: $BASE
+              regex: (Controller|ControllerBase|ApiController)$
+          - pattern-inside: |
+              public $RET $ACTION(..., string $P, ...) { ... }
+          - pattern: $P
+    pattern-sanitizers:
+      # conversioni a numero / data / Guid: non possono contenere testo SQL o percorsi
+      - pattern: int.Parse(...)
+      - pattern: long.Parse(...)
+      - pattern: decimal.Parse(...)
+      - pattern: double.Parse(...)
+      - pattern: Guid.Parse(...)
+      - pattern: DateTime.Parse(...)
+      - pattern: bool.Parse(...)
+      - pattern: Convert.ToInt16(...)
+      - pattern: Convert.ToInt32(...)
+      - pattern: Convert.ToInt64(...)
+      - pattern: Convert.ToDecimal(...)
+      - pattern: Convert.ToDouble(...)
+      - pattern: Convert.ToDateTime(...)
+      - pattern: Convert.ToBoolean(...)
+    pattern-sinks:
+      # Solo se l'indirizzo NON comincia con un testo fisso: in Redirect("Pagina.aspx?id=" + x)
+      # l'utente non puo' cambiare il sito di destinazione (vale anche per ResolveUrl("~/Pagina.aspx" + x))
+      - patterns:
+          - pattern-either:
+              - pattern: Response.Redirect($URL, ...)
+              - pattern: $CTX.Response.Redirect($URL, ...)
+          - metavariable-regex:
+              metavariable: $URL
+              regex: ^(?!(ResolveUrl\()?[$@]*")
+          - focus-metavariable: $URL
