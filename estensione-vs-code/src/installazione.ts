@@ -72,8 +72,11 @@ export class Installazione {
     const guida = 'Come si installa';
     const riprova = 'Riprova';
     const impostazioni = 'Impostazioni';
+    // Senza account Semgrep scarica molte meno regole standard: si dice subito, a chi lo sta per installare
+    const account = mancanti.includes('semgrep')
+      ? ' Dopo aver installato Semgrep crea anche un account gratuito con "semgrep login": senza, trova meno vulnerabilità.' : '';
     const scelta = await vscode.window.showWarningMessage(
-      `Security Tools: non riesco a usare ${mancanti}. Senza, i controlli di sicurezza non funzionano.`,
+      `Security Tools: non riesco a usare ${mancanti}. Senza, i controlli di sicurezza non funzionano.${account}`,
       guida, riprova, impostazioni);
     if (scelta === guida) {
       this.dettagli.mostraInstallazione();

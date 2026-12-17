@@ -27,7 +27,15 @@ mkdir -p ~/.local/bin
 curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz | tar -xz -C ~/.local/bin gitleaks
 ```
 
-Dopo averli installati riavvia VS Code.
+**Dopo aver installato Semgrep crea anche un account gratuito.** Questo comando apre il browser e fa il login, basta una volta:
+
+```bash
+semgrep login
+```
+
+Senza account l'estensione funziona lo stesso, ma Semgrep scarica molte meno regole standard (per il C# 27 invece di 178) e **alcune vulnerabilità non vengono segnalate**.
+
+Alla fine riavvia VS Code.
 
 ## Come si installa
 

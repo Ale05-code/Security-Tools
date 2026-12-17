@@ -107,7 +107,8 @@ namespace SecurityTools
                 Testo("2. Apri un terminale nuovo e installa Semgrep:"), Codice("pip install semgrep", null),
                 Testo("3. Installa Gitleaks:"), Codice("winget install Gitleaks.Gitleaks", null),
                 Testo("4. Controlla che funzionino:"), Codice("python --version\nsemgrep --version\ngitleaks version", null),
-                Testo("5. Torna qui e usa Estensioni > Security Tools > Verifica l'installazione."),
+                Testo("5. Crea un account gratuito di Semgrep e fai il login. Senza, Semgrep trova meno vulnerabilità:"), Codice("semgrep login", null),
+                Testo("6. Torna qui e usa Estensioni > Security Tools > Verifica l'installazione."),
                 Titolo("Non li trova ancora?", 15, 18),
                 Testo("Chiudi e riapri Visual Studio. Se non basta scrivi il percorso completo in Strumenti > Opzioni > Security Tools, "
                     + "nella parte Programmi. Per scoprirlo, nel terminale:"),

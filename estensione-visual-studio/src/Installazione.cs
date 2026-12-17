@@ -82,8 +82,11 @@ namespace SecurityTools
                 return;
             }
             _giaAvvisato = true;
+            // Senza account Semgrep scarica molte meno regole standard: si dice subito, a chi lo sta per installare
+            var account = mancanti.Contains("semgrep")
+                ? " Dopo aver installato Semgrep crea anche un account gratuito con \"semgrep login\": senza, trova meno vulnerabilità." : "";
             var scelta = await _controllore.Avvisi.MostraAsync(KnownMonikers.StatusWarning,
-                $"Security Tools: non riesco a usare {mancanti}. Senza, i controlli di sicurezza non funzionano.",
+                $"Security Tools: non riesco a usare {mancanti}. Senza, i controlli di sicurezza non funzionano.{account}",
                 true, Guida, Riprova, Impostazioni);
             if (scelta == Guida)
             {

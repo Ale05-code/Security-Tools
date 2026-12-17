@@ -16,6 +16,14 @@ Servono **tutti e tre** i programmi. Se ne manca uno l'estensione avvisa e mostr
 | Semgrep | `pip install semgrep` | `semgrep --version` |
 | Gitleaks (8.19 o successiva) | `winget install Gitleaks.Gitleaks` | `gitleaks version` |
 
+**Dopo aver installato Semgrep crea anche un account gratuito.** Questo comando apre il browser e fa il login, basta una volta:
+
+```bash
+semgrep login
+```
+
+Senza account l'estensione funziona lo stesso, ma Semgrep scarica molte meno regole standard (per il C# 27 invece di 178) e **alcune vulnerabilità non vengono segnalate**.
+
 ## Come si installa
 
 Serve il file `security-tools-visual-studio-0.4.0.vsix`. **Non è tra i file del progetto:** lo crea GitHub e si scarica dalla scheda **Actions** del repo, come spiegato in [Come si crea il pacchetto](#come-si-crea-il-pacchetto). Chi l'ha già ricevuto può partire da qui:
@@ -63,7 +71,7 @@ Il file `.vsix` si può creare **solo su Windows**: il programma di Microsoft ch
 - **Lavoro su Linux**, quindi sul mio PC il pacchetto non si può creare. GitHub mette a disposizione un computer Windows con Visual Studio già installato.
 - **Non dipendo da nessuno:** senza GitHub dovrei chiedere a chi ha Windows di crearlo ogni volta che cambio qualcosa.
 - **Si aggiorna da solo:** quando modifico l'estensione, le regole o le spiegazioni e faccio `git push`, il pacchetto nuovo viene creato in automatico.
-- **Controlla prima di consegnare:** verifica che nel pacchetto ci sia tutto e prova a installarlo. Se qualcosa non va l'esecuzione diventa rossa e il pacchetto non si può scaricare.
+- **Controlla prima di consegnare:** verifica che nel pacchetto ci sia tutto e prova a installarlo. Se qualcosa non va l'esecuzione diventa rossa: in quel caso il pacchetto non va distribuito.
 
 ### Con GitHub
 

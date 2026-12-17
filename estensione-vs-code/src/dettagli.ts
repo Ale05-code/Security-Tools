@@ -71,6 +71,7 @@ export class Dettagli {
         che cerca password e chiavi, e <b>Python 3</b>, che serve a Semgrep e alle pagine <code>.aspx</code>.</p>
       <ol>${passi}
         <li>Controlla che funzionino:<pre>${windows ? 'python' : 'python3'} --version\nsemgrep --version\ngitleaks version</pre></li>
+        <li>Crea un <b>account gratuito di Semgrep</b> e fai il login. Senza, Semgrep trova meno vulnerabilità:<pre>semgrep login</pre></li>
         <li><b>Chiudi e riapri VS Code</b>, tutte le finestre.</li>
       </ol>
       <h2>Non li trova ancora?</h2>
