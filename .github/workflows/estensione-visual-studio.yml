@@ -1,0 +1,77 @@
+# Crea il pacchetto .vsix dell'estensione per Visual Studio su un computer Windows di GitHub.
+# Serve perche' gli strumenti di Microsoft per crearlo funzionano solo su Windows.
+#
+# Parte da solo quando si carica una modifica all'estensione o alle regole, oppure a mano dalla scheda Actions.
+# Il pacchetto si scarica in fondo alla pagina dell'esecuzione, alla voce Artifacts.
+name: Estensione Visual Studio
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'estensione-visual-studio/**'
+      - 'estensione-vs-code/src/schede.ts'
+      - 'security/semgrep-rules/**'
+      - 'security/aspx_to_cs.py'
+      - '.github/workflows/estensione-visual-studio.yml'
+
+# Legge solo il codice: non puo' modificare niente nel repo
+permissions:
+  contents: read
+
+jobs:
+  pacchetto:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # I testi di "Come si corregge" si prendono ogni volta dall'estensione per VS Code: cosi' sono sempre uguali
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Aggiorna i testi delle spiegazioni
+        shell: bash
+        run: |
+          cd estensione-vs-code
+          npm ci
+          npm run compile
+          node ../estensione-visual-studio/script/crea-schede.js
+
+      - uses: microsoft/setup-msbuild@v2
+      - name: Compila e crea il pacchetto
+        run: msbuild estensione-visual-studio\SecurityTools.VisualStudio.csproj -restore -p:Configuration=Release -v:minimal
+
+      # Se manca qualcosa l'estensione si installerebbe ma non funzionerebbe: meglio fermarsi qui
+      - name: Controlla cosa c'e' nel pacchetto
+        shell: pwsh
+        run: |
+          $vsix = Get-ChildItem estensione-visual-studio\bin\Release -Recurse -Filter *.vsix | Select-Object -First 1
+          if (-not $vsix) { throw "Il pacchetto .vsix non e' stato creato." }
+          $dentro = [IO.Compression.ZipFile]::OpenRead($vsix.FullName).Entries | ForEach-Object { $_.FullName -replace '\\', '/' }
+          $dentro
+          foreach ($file in 'extension.vsixmanifest', 'SecurityTools.VisualStudio.dll', 'SecurityTools.VisualStudio.pkgdef',
+                            'risorse/aspx_to_cs.py', 'risorse/semgrep-rules/csharp-injection.yml', 'immagini/icona.png', 'LICENSE.txt') {
+            if ($dentro -notcontains $file) { throw "Nel pacchetto manca $file" }
+          }
+          $versione = ([xml](Get-Content estensione-visual-studio\source.extension.vsixmanifest)).PackageManifest.Metadata.Identity.Version
+          New-Item -ItemType Directory -Force pacchetto | Out-Null
+          Copy-Item $vsix.FullName "pacchetto\security-tools-visual-studio-$versione.vsix"
+
+      # Prova a installarlo nel Visual Studio 2022 che c'e' su questo computer
+      - name: Prova l'installazione
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -version '[17.0,18.0)' -property installationPath
+          $file = (Get-ChildItem pacchetto\*.vsix).FullName
+          $esito = Start-Process "$vs\Common7\IDE\VSIXInstaller.exe" -ArgumentList '/quiet', '/logFile:installazione.log', "`"$file`"" -Wait -PassThru
+          if ($esito.ExitCode -ne 0) {
+            Get-Content "$env:TEMP\installazione.log" -ErrorAction SilentlyContinue
+            throw "Installazione non riuscita, codice $($esito.ExitCode)"
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: security-tools-visual-studio
+          path: pacchetto/*.vsix
+          if-no-files-found: error
