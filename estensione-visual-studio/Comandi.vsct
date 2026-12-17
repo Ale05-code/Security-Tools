@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- I MENU: il menu Estensioni > Security Tools, il tasto destro nell'editor e in Esplora soluzioni,
+     e i menu del tasto destro nei nostri pannelli. Cosa fa ogni comando e' scritto in src/Estensione.cs -->
+<CommandTable xmlns="http://schemas.microsoft.com/VisualStudio/2005-10-18/CommandTable">
+
+  <Extern href="stdidcmd.h" />
+  <Extern href="vsshlids.h" />
+  <Include href="KnownImageIds.vsct" />
+
+  <Commands package="pacchetto">
+
+    <Menus>
+      <!-- Estensioni > Security Tools. Si dichiara nella barra principale, accanto a Strumenti: e' Visual Studio
+           che sposta da solo i menu di questo tipo dentro "Estensioni" -->
+      <Menu guid="comandi" id="menuPrincipale" priority="0x0700" type="Menu">
+        <Parent guid="guidSHLMainMenu" id="IDG_VS_MM_TOOLSADDINS" />
+        <Strings><ButtonText>Security Tools</ButtonText></Strings>
+      </Menu>
+      <!-- Sottomenu "Scegli quali segnalazioni mostrare": e' anche il menu del pulsante col filtro -->
+      <Menu guid="comandi" id="menuFiltro" priority="0x0100" type="Menu">
+        <Parent guid="comandi" id="gruppoElenco" />
+        <Strings><ButtonText>Scegli quali segnalazioni mostrare</ButtonText></Strings>
+      </Menu>
+      <Menu guid="comandi" id="contestoFiltro" priority="0x0100" type="Context">
+        <Strings><ButtonText>Filtro Security Tools</ButtonText></Strings>
+      </Menu>
+      <!-- Tasto destro su una segnalazione e su un file dell'elenco, e pulsante "..." -->
+      <Menu guid="comandi" id="contestoSegnalazione" priority="0x0100" type="Context">
+        <Strings><ButtonText>Segnalazione Security Tools</ButtonText></Strings>
+      </Menu>
+      <Menu guid="comandi" id="contestoFile" priority="0x0100" type="Context">
+        <Strings><ButtonText>File Security Tools</ButtonText></Strings>
+      </Menu>
+      <Menu guid="comandi" id="contestoAltro" priority="0x0100" type="Context">
+        <Strings><ButtonText>Altro Security Tools</ButtonText></Strings>
+      </Menu>
+    </Menus>
+
+    <Groups>
+      <Group guid="comandi" id="gruppoControlli" priority="0x0100"><Parent guid="comandi" id="menuPrincipale" /></Group>
+      <Group guid="comandi" id="gruppoElenco" priority="0x0200"><Parent guid="comandi" id="menuPrincipale" /></Group>
+      <Group guid="comandi" id="gruppoAltro" priority="0x0300"><Parent guid="comandi" id="menuPrincipale" /></Group>
+      <Group guid="comandi" id="gruppoPannelli" priority="0x0400"><Parent guid="comandi" id="menuPrincipale" /></Group>
+      <Group guid="comandi" id="gruppoFiltro" priority="0x0100"><Parent guid="comandi" id="menuFiltro" /></Group>
+      <Group guid="comandi" id="gruppoSegnalazione" priority="0x0100"><Parent guid="comandi" id="contestoSegnalazione" /></Group>
+      <Group guid="comandi" id="gruppoFile" priority="0x0100"><Parent guid="comandi" id="contestoFile" /></Group>
+      <!-- Tasto destro nel codice, su un file e su una cartella o un progetto -->
+      <Group guid="comandi" id="gruppoCodice" priority="0x0600"><Parent guid="guidSHLMainMenu" id="IDM_VS_CTXT_CODEWIN" /></Group>
+      <Group guid="comandi" id="gruppoEsploraFile" priority="0x0600"><Parent guid="guidSHLMainMenu" id="IDM_VS_CTXT_ITEMNODE" /></Group>
+      <Group guid="comandi" id="gruppoEsploraCartella" priority="0x0600"><Parent guid="guidSHLMainMenu" id="IDM_VS_CTXT_FOLDERNODE" /></Group>
+    </Groups>
+
+    <Buttons>
+      <!-- I controlli -->
+      <Button guid="comandi" id="controllaFile" priority="0x0100" type="Button">
+        <Parent guid="comandi" id="gruppoControlli" />
+        <Icon guid="ImageCatalogGuid" id="Run" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <Strings><ButtonText>Controlla il file aperto</ButtonText></Strings>
+      </Button>
+      <Button guid="comandi" id="controllaModificati" priority="0x0200" type="Button">
+        <Parent guid="comandi" id="gruppoControlli" />
+        <Icon guid="ImageCatalogGuid" id="CompareFiles" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <Strings><ButtonText>Controlla i file modificati (git)</ButtonText></Strings>
+      </Button>
+      <Button guid="comandi" id="controllaCartella" priority="0x0300" type="Button">
+        <Parent guid="comandi" id="gruppoControlli" />
+        <Icon guid="ImageCatalogGuid" id="FolderOpened" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <Strings><ButtonText>Controlla tutta la soluzione</ButtonText></Strings>
+      </Button>
+
+      <!-- L'elenco -->
+      <Button guid="comandi" id="filtroTutte" priority="0x0100" type="Button">
+        <Parent guid="comandi" id="gruppoFiltro" />
+        <Strings><ButtonText>Tutte</ButtonText></Strings>
+      </Button>
+      <Button guid="comandi" id="filtroRosseGialle" priority="0x0200" type="Button">
+        <Parent guid="comandi" id="gruppoFiltro" />
+        <Strings><ButtonText>Rosse e gialle</ButtonText></Strings>
+      </Button>
+      <Button guid="comandi" id="filtroRosse" priority="0x0300" type="Button">
+        <Parent guid="comandi" id="gruppoFiltro" />
+        <Strings><ButtonText>Solo rosse</ButtonText></Strings>
+      </Button>
+      <Button guid="comandi" id="cancellaSegnalazioni" priority="0x0200" type="Button">
+        <Parent guid="comandi" id="gruppoElenco" />
+        <Icon guid="ImageCatalogGuid" id="ClearWindowContent" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <Strings><ButtonText>Cancella le segnalazioni</ButtonText></Strings>
+      </Button>
+
+      <!-- Il resto -->
+      <Button guid="comandi" id="ripristinaIgnorate" priority="0x0100" type="Button">
+        <Parent guid="comandi" id="gruppoAltro" />
+        <Icon guid="ImageCatalogGuid" id="Visible" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <Strings><ButtonText>Ripristina le segnalazioni ignorate</ButtonText></Strings>
+      </Button>
+      <Button guid="comandi" id="verificaInstallazione" priority="0x0200" type="Button">
+        <Parent guid="comandi" id="gruppoAltro" />
+        <Icon guid="ImageCatalogGuid" id="Settings" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <Strings><ButtonText>Verifica l'installazione</ButtonText></Strings>
+      </Button>
+      <Button guid="comandi" id="mostraRegistro" priority="0x0300" type="Button">
+        <Parent guid="comandi" id="gruppoAltro" />
+        <Icon guid="ImageCatalogGuid" id="Output" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <Strings><ButtonText>Mostra il registro</ButtonText></Strings>
+      </Button>
+      <Button guid="comandi" id="apriPannello" priority="0x0100" type="Button">
+        <Parent guid="comandi" id="gruppoPannelli" />
+        <Strings><ButtonText>Apri il pannello Security Tools</ButtonText></Strings>
+      </Button>
+      <Button guid="comandi" id="apriElenco" priority="0x0200" type="Button">
+        <Parent guid="comandi" id="gruppoPannelli" />
+        <Strings><ButtonText>Apri la scheda Sicurezza</ButtonText></Strings>
+      </Button>
+
+      <!-- Su una segnalazione -->
+      <Button guid="comandi" id="comeSiCorregge" priority="0x0100" type="Button">
+        <Parent guid="comandi" id="gruppoSegnalazione" />
+        <Icon guid="ImageCatalogGuid" id="StatusHelp" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <Strings><ButtonText>Come si corregge</ButtonText></Strings>
+      </Button>
+      <Button guid="comandi" id="ignora" priority="0x0200" type="Button">
+        <Parent guid="comandi" id="gruppoSegnalazione" />
+        <Icon guid="ImageCatalogGuid" id="CloakOrHide" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <Strings><ButtonText>Ignora questa segnalazione</ButtonText></Strings>
+      </Button>
+
+      <!-- Su un file del nostro elenco, nel codice e in Esplora soluzioni -->
+      <Button guid="comandi" id="ricontrolla" priority="0x0100" type="Button">
+        <Parent guid="comandi" id="gruppoFile" />
+        <Icon guid="ImageCatalogGuid" id="Refresh" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <Strings><ButtonText>Controlla questo file</ButtonText></Strings>
+      </Button>
+      <Button guid="comandi" id="controllaDalCodice" priority="0x0100" type="Button">
+        <Parent guid="comandi" id="gruppoCodice" />
+        <Strings><ButtonText>Security Tools: controlla questo file</ButtonText></Strings>
+      </Button>
+      <Button guid="comandi" id="controllaSceltoFile" priority="0x0100" type="Button">
+        <Parent guid="comandi" id="gruppoEsploraFile" />
+        <Strings><ButtonText>Security Tools: controlla questo file</ButtonText></Strings>
+      </Button>
+      <Button guid="comandi" id="controllaSceltaCartella" priority="0x0100" type="Button">
+        <Parent guid="comandi" id="gruppoEsploraCartella" />
+        <Strings><ButtonText>Security Tools: controlla questa cartella</ButtonText></Strings>
+      </Button>
+    </Buttons>
+  </Commands>
+
+  <!-- Gli stessi gruppi anche negli altri menu: siti web, progetti, soluzione, pagine .aspx -->
+  <CommandPlacements>
+    <CommandPlacement guid="comandi" id="gruppoFiltro" priority="0x0100"><Parent guid="comandi" id="contestoFiltro" /></CommandPlacement>
+    <CommandPlacement guid="comandi" id="gruppoAltro" priority="0x0100"><Parent guid="comandi" id="contestoAltro" /></CommandPlacement>
+    <CommandPlacement guid="comandi" id="gruppoCodice" priority="0x0600"><Parent guid="menuPagine" id="paginaHtml" /></CommandPlacement>
+    <CommandPlacement guid="comandi" id="gruppoCodice" priority="0x0600"><Parent guid="menuPagine" id="paginaScript" /></CommandPlacement>
+    <CommandPlacement guid="comandi" id="gruppoCodice" priority="0x0600"><Parent guid="menuPagine" id="paginaAsp" /></CommandPlacement>
+    <CommandPlacement guid="comandi" id="gruppoCodice" priority="0x0600"><Parent guid="menuPagine" id="paginaAspCodice" /></CommandPlacement>
+    <CommandPlacement guid="comandi" id="gruppoEsploraFile" priority="0x0600"><Parent guid="guidSHLMainMenu" id="IDM_VS_CTXT_WEBITEMNODE" /></CommandPlacement>
+    <CommandPlacement guid="comandi" id="gruppoEsploraCartella" priority="0x0600"><Parent guid="guidSHLMainMenu" id="IDM_VS_CTXT_WEBFOLDER" /></CommandPlacement>
+    <CommandPlacement guid="comandi" id="gruppoEsploraCartella" priority="0x0600"><Parent guid="guidSHLMainMenu" id="IDM_VS_CTXT_WEBPROJECT" /></CommandPlacement>
+    <CommandPlacement guid="comandi" id="gruppoEsploraCartella" priority="0x0600"><Parent guid="guidSHLMainMenu" id="IDM_VS_CTXT_WEBSUBWEBNODE" /></CommandPlacement>
+    <CommandPlacement guid="comandi" id="gruppoEsploraCartella" priority="0x0600"><Parent guid="guidSHLMainMenu" id="IDM_VS_CTXT_PROJNODE" /></CommandPlacement>
+    <CommandPlacement guid="comandi" id="gruppoEsploraCartella" priority="0x0600"><Parent guid="guidSHLMainMenu" id="IDM_VS_CTXT_SOLNNODE" /></CommandPlacement>
+  </CommandPlacements>
+
+  <!-- I numeri dei comandi: devono essere uguali a quelli in src/Comandi.cs -->
+  <Symbols>
+    <GuidSymbol name="pacchetto" value="{6f1d2a0e-6f0b-4b0e-9d0b-3c8a7b1e5f42}" />
+    <GuidSymbol name="comandi" value="{a3b0c5de-2f5c-4a0f-8a51-5b7e0c9d1f63}">
+      <IDSymbol name="controllaFile" value="0x0100" />
+      <IDSymbol name="controllaModificati" value="0x0101" />
+      <IDSymbol name="controllaCartella" value="0x0102" />
+      <IDSymbol name="filtroTutte" value="0x0103" />
+      <IDSymbol name="filtroRosseGialle" value="0x0104" />
+      <IDSymbol name="filtroRosse" value="0x0105" />
+      <IDSymbol name="cancellaSegnalazioni" value="0x0106" />
+      <IDSymbol name="ripristinaIgnorate" value="0x0107" />
+      <IDSymbol name="verificaInstallazione" value="0x0108" />
+      <IDSymbol name="mostraRegistro" value="0x0109" />
+      <IDSymbol name="apriPannello" value="0x010A" />
+      <IDSymbol name="apriElenco" value="0x010B" />
+      <IDSymbol name="comeSiCorregge" value="0x010C" />
+      <IDSymbol name="ignora" value="0x010D" />
+      <IDSymbol name="ricontrolla" value="0x010E" />
+      <IDSymbol name="controllaDalCodice" value="0x010F" />
+      <IDSymbol name="controllaSceltoFile" value="0x0110" />
+      <IDSymbol name="controllaSceltaCartella" value="0x0111" />
+      <IDSymbol name="menuPrincipale" value="0x1000" />
+      <IDSymbol name="menuFiltro" value="0x1001" />
+      <IDSymbol name="contestoFiltro" value="0x1002" />
+      <IDSymbol name="contestoSegnalazione" value="0x1003" />
+      <IDSymbol name="contestoFile" value="0x1004" />
+      <IDSymbol name="contestoAltro" value="0x1005" />
+      <IDSymbol name="gruppoControlli" value="0x2001" />
+      <IDSymbol name="gruppoElenco" value="0x2002" />
+      <IDSymbol name="gruppoAltro" value="0x2003" />
+      <IDSymbol name="gruppoPannelli" value="0x2004" />
+      <IDSymbol name="gruppoFiltro" value="0x2005" />
+      <IDSymbol name="gruppoSegnalazione" value="0x2006" />
+      <IDSymbol name="gruppoFile" value="0x2007" />
+      <IDSymbol name="gruppoCodice" value="0x2008" />
+      <IDSymbol name="gruppoEsploraFile" value="0x2009" />
+      <IDSymbol name="gruppoEsploraCartella" value="0x200A" />
+    </GuidSymbol>
+    <!-- I menu del tasto destro nelle pagine .aspx e .html -->
+    <GuidSymbol name="menuPagine" value="{D7E8C5E1-BDB8-11D0-9C88-0000F8040A53}">
+      <IDSymbol name="paginaHtml" value="0x0032" />
+      <IDSymbol name="paginaScript" value="0x0033" />
+      <IDSymbol name="paginaAsp" value="0x0035" />
+      <IDSymbol name="paginaAspCodice" value="0x0036" />
+    </GuidSymbol>
+  </Symbols>
+</CommandTable>

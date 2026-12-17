@@ -1,0 +1,62 @@
+<Project>
+
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+
+  <!-- Le estensioni che girano dentro Visual Studio 2022 usano per forza .NET Framework -->
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <RootNamespace>SecurityTools</RootNamespace>
+    <AssemblyName>SecurityTools.VisualStudio</AssemblyName>
+    <LangVersion>latest</LangVersion>
+    <Version>0.4.0</Version>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- Avviso spento: chiede di ripetere un controllo in ogni clic, ma i clic arrivano gia' dal thread giusto -->
+    <NoWarn>$(NoWarn);VSTHRD010</NoWarn>
+    <!-- Cosa deve fare la creazione del pacchetto .vsix -->
+    <GeneratePkgDefFile>true</GeneratePkgDefFile>
+    <UseCodebase>true</UseCodebase>
+    <IncludeAssemblyInVSIXContainer>true</IncludeAssemblyInVSIXContainer>
+    <IncludeDebugSymbolsInVSIXContainer>false</IncludeDebugSymbolsInVSIXContainer>
+    <DeployExtension>false</DeployExtension>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="src\**\*.cs" />
+    <Reference Include="PresentationCore" />
+    <Reference Include="PresentationFramework" />
+    <Reference Include="System.ComponentModel.Composition" />
+    <Reference Include="System.Design" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Xaml" />
+    <Reference Include="WindowsBase" />
+  </ItemGroup>
+
+  <!-- Le librerie di Visual Studio servono solo per compilare: sul PC ci sono gia', quindi non entrano nel pacchetto -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.VisualStudio.SDK" Version="17.0.32112.339" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.VSSDK.BuildTools" Version="17.14.2094" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- I menu, e i testi di "Come si corregge" (creati da script/crea-schede.js) -->
+  <ItemGroup>
+    <VSCTCompile Include="Comandi.vsct" ResourceName="Menus.ctmenu" />
+    <EmbeddedResource Include="schede.json" LogicalName="schede.json" />
+  </ItemGroup>
+
+  <!-- Regole e traduttore si prendono direttamente da ../security: sono gli stessi file della pipeline -->
+  <ItemGroup>
+    <Content Include="..\security\semgrep-rules\**\*.yml" Link="risorse\semgrep-rules\%(Filename)%(Extension)" IncludeInVSIX="true" VSIXSubPath="risorse\semgrep-rules" />
+    <Content Include="..\security\aspx_to_cs.py" Link="risorse\aspx_to_cs.py" IncludeInVSIX="true" VSIXSubPath="risorse" />
+    <Content Include="immagini\icona.png" IncludeInVSIX="true" VSIXSubPath="immagini" />
+    <Content Include="LICENSE.txt" IncludeInVSIX="true" />
+  </ItemGroup>
+
+  <!-- La creazione del pacchetto .vsix funziona solo su Windows. Su Linux e Mac questa parte si salta da sola:
+       si puo' comunque compilare, per vedere se ci sono errori -->
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+  <Import Project="$(VSToolsPath)\VSSDK\Microsoft.VsSDK.targets" Condition="Exists('$(VSToolsPath)\VSSDK\Microsoft.VsSDK.targets')" />
+
+</Project>

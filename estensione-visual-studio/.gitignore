@@ -1,0 +1,6 @@
+# File generati dalla compilazione
+bin/
+obj/
+.vs/
+# Pacchetti creati
+*.vsix

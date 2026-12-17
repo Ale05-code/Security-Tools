@@ -43,7 +43,8 @@ L'estensione avvisa subito, la pipeline è la rete di sicurezza: se qualcuno non
 
 | Voglio... | Leggi |
 |---|---|
-| installare o usare l'estensione | [estensione-vs-code/README.md](estensione-vs-code/README.md) |
+| installare o usare l'estensione per VS Code | [estensione-vs-code/README.md](estensione-vs-code/README.md) |
+| la stessa estensione per Visual Studio 2022 (ancora da provare) | [estensione-visual-studio/README.md](estensione-visual-studio/README.md) |
 | capire com'è fatta l'estensione, modificarla, creare il pacchetto | [la seconda parte dello stesso file](estensione-vs-code/README.md#come-funziona-dentro) |
 | imparare da zero come si scrive un'estensione | [COME-FUNZIONA-UN-ESTENSIONE.md](estensione-vs-code/COME-FUNZIONA-UN-ESTENSIONE.md) |
 | collegare un progetto alla pipeline | [TEMPLATE.md](TEMPLATE.md) |
@@ -64,7 +65,9 @@ L'estensione avvisa subito, la pipeline è la rete di sicurezza: se qualcuno non
 │       ├── zap-targets.txt      modello: ogni progetto ha il suo
 │       └── zap_auth_hook.py     aggiunge i token di autenticazione alle richieste di ZAP
 ├── immagini/                    logo, icone in tutti i formati e guida ai colori
-└── estensione-vs-code/          l'estensione per VS Code
+├── estensione-vs-code/          l'estensione per VS Code
+├── estensione-visual-studio/    la stessa estensione per Visual Studio 2022
+└── .github/workflows/           crea su GitHub il pacchetto per Visual Studio
 ```
 
 ---
