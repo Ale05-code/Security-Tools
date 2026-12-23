@@ -238,7 +238,7 @@ Come nel job 1 (progetto e `Security-Tools`), ma con `fetchDepth: 1`: la cronolo
 ### 7.2 SCA + Licenze - Trivy fs
 
 Controlla le **librerie di terze parti**.
-1. Scarica Trivy (versione 0.55.0) una volta in `TOOLS_CACHE_DIR`.
+1. Scarica Trivy (versione 0.69.3) una volta in `TOOLS_CACHE_DIR`.
 2. Scarica o aggiorna il **database CVE** in `TRIVY_CACHE_DIR`. È la parte pesante.
 3. Scanner `vuln`: trova i file delle dipendenze di qualsiasi linguaggio (NuGet, `package-lock.json`, `requirements.txt`, `pom.xml`, `go.mod`...) e confronta le versioni con il database: librerie con **vulnerabilità note**.
 4. Scanner `license`: segnala le licenze problematiche.

@@ -1003,7 +1003,7 @@ stages:
           - powershell: |
               # PASSO 1 - Binario di Trivy: scaricato da GitHub solo la prima volta, poi preso dalla cache
               $onWin = $env:OS -eq 'Windows_NT'
-              $version = "0.55.0"
+              $version = "0.69.3"
               $dest = Join-Path "$(TOOLS_CACHE_DIR)" "trivy-$version"
               $exe = if ($onWin) { Join-Path $dest "trivy.exe" } else { Join-Path $dest "trivy" }
 
