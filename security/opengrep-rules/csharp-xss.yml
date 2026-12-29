@@ -122,10 +122,20 @@ rules:
               metavariable: $M
               regex: ^(Query|QueryScalar|Procedure|ProcedureScalar|ExecuteReader|ExecuteScalar|ExecuteNonQuery|ExecuteDataSet|ExecuteDataTable|ExecuteQuery|ExecuteSqlRaw|FromSqlRaw|GetDataSet|GetDataTable|GetData|QueryFirst|QueryFirstOrDefault|QuerySingle|QuerySingleOrDefault)$
     pattern-sinks:
-      - pattern: Response.Write(...)
-      - pattern: $CTX.Response.Write(...)
-      - pattern: Response.Output.Write(...)
-      - pattern: $CTX.Response.Output.Write(...)
+      # Response.Write: non e' XSS se prima la risposta e' stata dichiarata testo semplice o JSON,
+      # perche' il browser non la interpreta come pagina
+      - patterns:
+          - pattern-either:
+              - pattern: Response.Write(...)
+              - pattern: $CTX.Response.Write(...)
+              - pattern: Response.Output.Write(...)
+              - pattern: $CTX.Response.Output.Write(...)
+          - pattern-not-inside: |
+              Response.ContentType = "text/plain";
+              ...
+          - pattern-not-inside: |
+              Response.ContentType = "application/json";
+              ...
       - pattern: (HtmlTextWriter $W).Write(...)
       - pattern: (HtmlTextWriter $W).WriteLine(...)
       - pattern: new LiteralControl(...)
