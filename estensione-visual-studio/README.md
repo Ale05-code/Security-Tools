@@ -16,7 +16,7 @@ Servono **tutti e tre** i programmi. Se ne manca uno l'estensione avvisa e mostr
 | Opengrep | [scarica lo zip](https://github.com/opengrep/opengrep/releases/download/v2.2.0/opengrep_windows_x86.zip), scompattalo e aggiungi la cartella al PATH | `opengrep --version` |
 | Gitleaks (8.19 o successiva) | `winget install Gitleaks.Gitleaks` | `gitleaks version` |
 
-Non serve nessun account. Opengrep scarica solo le regole standard pubbliche di Opengrep, le stesse della pipeline.
+Non serve nessun account. Opengrep scarica solo le regole standard pubbliche di Semgrep, le stesse della pipeline.
 
 ## Come si installa
 

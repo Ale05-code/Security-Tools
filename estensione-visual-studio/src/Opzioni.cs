@@ -54,7 +54,7 @@ namespace SecurityTools
         public bool ControllaAllApertura { get; set; }
 
         [Category(Controlli), DisplayName("Usa le regole standard"), DefaultValue(true)]
-        [Description("Oltre alle regole dell'estensione usa anche quelle standard di Opengrep per il linguaggio del file. "
+        [Description("Oltre alle regole dell'estensione usa anche quelle standard di Semgrep per il linguaggio del file. "
             + "Serve internet: vengono scaricate le regole, il codice non viene inviato.")]
         public bool UsaRegoleStandard { get; set; } = true;
 

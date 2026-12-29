@@ -69,7 +69,7 @@ namespace SecurityTools
                 }
                 else
                 {
-                    pezzi.Add(Nota("È una regola standard di Opengrep: la spiegazione è in inglese e non c'è un esempio nostro."));
+                    pezzi.Add(Nota("È una regola standard di Semgrep: la spiegazione è in inglese e non c'è un esempio nostro."));
                 }
                 pezzi.AddRange(Approfondimenti(problema));
                 pezzi.Add(Nota("Regola: " + problema.Regola));

@@ -78,7 +78,7 @@ namespace SecurityTools
         // E' piu' lenta (circa 15 secondi), per questo non si usa per tutti
         private const string Mista = "p/default";
 
-        // Regole standard di Opengrep da aggiungere alle nostre, secondo il tipo di file.
+        // Regole standard di Semgrep da aggiungere alle nostre, secondo il tipo di file.
         // Lista vuota = si usano solo le nostre (il web.config non ha regole standard)
         private static readonly Dictionary<string, string[]> RegolePerTipo = CreaTabella(
             // .NET

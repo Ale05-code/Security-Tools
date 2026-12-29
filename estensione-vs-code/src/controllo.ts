@@ -57,7 +57,7 @@ const PAGINE_WEBFORMS = new Set(['.aspx', '.ascx', '.master', '.ashx', '.asmx'])
 // E' piu' lenta (circa 15 secondi), per questo non si usa per tutti
 const RACCOLTA_MISTA = 'p/default';
 
-// Regole standard di Opengrep da aggiungere alle nostre, secondo il tipo di file.
+// Regole standard di Semgrep da aggiungere alle nostre, secondo il tipo di file.
 // Lista vuota = si usano solo le nostre (il web.config non ha regole standard)
 const REGOLE_PER_TIPO: Record<string, string[]> = {
   // .NET

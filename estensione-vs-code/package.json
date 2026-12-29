@@ -277,7 +277,7 @@
         "securityTools.usaRegoleStandard": {
           "type": "boolean",
           "default": true,
-          "description": "Oltre alle regole dell'estensione usa anche quelle standard di Opengrep per il linguaggio del file. Serve internet: vengono scaricate le regole, il codice non viene inviato."
+          "description": "Oltre alle regole dell'estensione usa anche quelle standard di Semgrep per il linguaggio del file. Serve internet: vengono scaricate le regole, il codice non viene inviato."
         },
         "securityTools.cartelleIgnorate": {
           "type": "array",

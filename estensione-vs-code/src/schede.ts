@@ -663,7 +663,7 @@ const SCHEDA_SEGRETI: Scheda = {
 .env`
 };
 
-// La scheda di una regola, oppure undefined se non c'e' (regole standard di Opengrep)
+// La scheda di una regola, oppure undefined se non c'e' (regole standard di Semgrep)
 export function schedaDi(regola: string): Scheda | undefined {
   return SCHEDE[regola] ?? (regola.startsWith(PREFISSO_SEGRETI) ? SCHEDA_SEGRETI : undefined);
 }

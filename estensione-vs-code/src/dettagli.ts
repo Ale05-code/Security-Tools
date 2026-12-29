@@ -28,7 +28,7 @@ export class Dettagli {
         <h3>Da evitare</h3><pre class="rosso">${pulisci(scheda.sbagliato)}</pre>
         <h3>Corretto</h3><pre class="verde">${pulisci(scheda.corretto)}</pre>
         <p class="nota">È un esempio: nomi e valori vanno adattati al tuo codice. Dopo la modifica prova la pagina.</p>`
-      : '<p class="nota">È una regola standard di Opengrep: la spiegazione è in inglese e non c\'è un esempio nostro.</p>'}
+      : '<p class="nota">È una regola standard di Semgrep: la spiegazione è in inglese e non c\'è un esempio nostro.</p>'}
       ${this.approfondimenti(problema)}
       <p class="nota">Regola: ${pulisci(problema.regola)}</p>`);
   }

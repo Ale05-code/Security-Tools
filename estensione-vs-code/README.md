@@ -27,7 +27,7 @@ mkdir -p ~/.local/bin
 curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz | tar -xz -C ~/.local/bin gitleaks
 ```
 
-Non serve nessun account. Opengrep scarica solo le regole standard pubbliche di Opengrep, le stesse della pipeline.
+Non serve nessun account. Opengrep scarica solo le regole standard pubbliche di Semgrep, le stesse della pipeline.
 
 Alla fine riavvia VS Code.
 
@@ -120,7 +120,7 @@ Si cercano con `Security Tools` nella pagina Impostazioni.
 | `securityTools.controllaAllApertura` | `false` | controlla il file anche quando lo apri |
 | `securityTools.avvisoAFineControllo` | `true` | avviso in basso a destra dopo un salvataggio |
 | `securityTools.gravitaMinima` | `INFO` | nasconde le segnalazioni meno gravi |
-| `securityTools.usaRegoleStandard` | `true` | aggiunge le regole standard di Opengrep (serve internet) |
+| `securityTools.usaRegoleStandard` | `true` | aggiunge le regole standard di Semgrep (serve internet) |
 | `securityTools.cartelleIgnorate` | `node_modules`, `lib`, `bin`, `obj`, `packages`, `roslyn` | cartelle saltate, tranne con **Controlla questo file** |
 | `securityTools.percorsoOpengrep` | `opengrep` | percorso di Opengrep, se non viene trovato |
 | `securityTools.percorsoGitleaks` | `gitleaks` | percorso di Gitleaks, se non viene trovato |
@@ -172,7 +172,7 @@ Se salvi di nuovo mentre il controllo è in corso, quello vecchio viene fermato.
 
 ## Da dove arrivano le regole e le spiegazioni
 
-| | Le nostre 49 regole | Regole standard di Opengrep |
+| | Le nostre 49 regole | Regole standard di Semgrep |
 |---|---|---|
 | **Dove stanno** | `security/opengrep-rules`, copiate in `risorse/` | scaricate da internet a ogni controllo |
 | **Cosa trovano** | soprattutto C#, WebForms e `web.config` | problemi noti di ogni linguaggio |
