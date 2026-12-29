@@ -55,6 +55,111 @@
     "sbagliato": "lblNome.Text = riga[\"Nome\"].ToString();\n\n<%# Eval(\"Descrizione\") %>",
     "corretto": "lblNome.Text = HttpUtility.HtmlEncode(riga[\"Nome\"].ToString());\n\n<%#: Eval(\"Descrizione\") %>"
   },
+  "csharp-csrf-handler": {
+    "titolo": "Possibile CSRF: la pagina modifica dati senza controllare chi la chiama",
+    "rischio": "Un altro sito può far eseguire l'azione al browser di un utente già collegato, senza che se ne accorga.",
+    "rimedio": "Accetta solo POST e verifica un token anti-CSRF. Per le chiamate Ajax basta almeno controllare l'header X-Requested-With. Se la protezione c'è già altrove, ignora la segnalazione.",
+    "sbagliato": "protected void Page_Load(object sender, EventArgs e)\n{\n    Cancella(Request[\"id\"]);\n}",
+    "corretto": "protected void Page_Load(object sender, EventArgs e)\n{\n    if (Request.HttpMethod != \"POST\"\n        || Request.Headers[\"X-Requested-With\"] != \"XMLHttpRequest\")\n    {\n        Response.StatusCode = 403;\n        Response.End();\n    }\n    Cancella(Request.Form[\"id\"]);\n}"
+  },
+  "csharp-csrf-mvc": {
+    "titolo": "CSRF: azione MVC senza token",
+    "rischio": "Un altro sito può inviare il form a nome dell'utente collegato.",
+    "rimedio": "Aggiungi [ValidateAntiForgeryToken] all'azione e @Html.AntiForgeryToken() nel form.",
+    "sbagliato": "[HttpPost]\npublic ActionResult Cancella(int id)",
+    "corretto": "[HttpPost]\n[ValidateAntiForgeryToken]\npublic ActionResult Cancella(int id)"
+  },
+  "csharp-csrf-webmethod-get": {
+    "titolo": "CSRF: metodo chiamabile con un link",
+    "rischio": "Basta un link o un'immagine in un altro sito per chiamare il metodo a nome dell'utente.",
+    "rimedio": "Se il metodo modifica dati, togli UseHttpGet = true.",
+    "sbagliato": "[WebMethod]\n[ScriptMethod(UseHttpGet = true)]\npublic static void Cancella(int id)",
+    "corretto": "[WebMethod]\npublic static void Cancella(int id)"
+  },
+  "php-csrf": {
+    "titolo": "Possibile CSRF in PHP",
+    "rischio": "Un altro sito può far eseguire un'azione al browser di un utente già collegato.",
+    "rimedio": "Metti un token casuale nella sessione e nel form, e controllalo prima di modificare i dati.",
+    "sbagliato": "elimina($_POST['id']);",
+    "corretto": "if (!hash_equals($_SESSION['csrf'], $_POST['csrf'] ?? '')) {\n    http_response_code(403);\n    exit;\n}\nelimina($_POST['id']);"
+  },
+  "express-csrf": {
+    "titolo": "Possibile CSRF in Express",
+    "rischio": "Un altro sito può far eseguire un'azione al browser di un utente già collegato.",
+    "rimedio": "Usa un middleware anti-CSRF o cookie con SameSite. Se l'API usa un token nell'header, ignora la segnalazione.",
+    "sbagliato": "app.use(session({ secret }));",
+    "corretto": "app.use(session({ secret, cookie: { sameSite: 'lax', httpOnly: true } }));"
+  },
+  "python-csrf-disattivato": {
+    "titolo": "Protezione CSRF disattivata",
+    "rischio": "Un altro sito può far eseguire un'azione al browser di un utente già collegato.",
+    "rimedio": "Togli l'esenzione, a meno che la richiesta non usi i cookie per autenticarsi.",
+    "sbagliato": "@csrf_exempt\ndef cancella(request):",
+    "corretto": "def cancella(request):"
+  },
+  "flask-csrf": {
+    "titolo": "Possibile CSRF in Flask",
+    "rischio": "Un altro sito può far eseguire un'azione al browser di un utente già collegato.",
+    "rimedio": "Attiva CSRFProtect di flask_wtf.",
+    "sbagliato": "app = Flask(__name__)",
+    "corretto": "app = Flask(__name__)\nCSRFProtect(app)"
+  },
+  "spring-csrf-disattivato": {
+    "titolo": "Protezione CSRF disattivata in Spring",
+    "rischio": "Un altro sito può far eseguire un'azione al browser di un utente già collegato.",
+    "rimedio": "Non disattivarla se l'accesso usa i cookie di sessione.",
+    "sbagliato": "http.csrf().disable();",
+    "corretto": "http.csrf(Customizer.withDefaults());"
+  },
+  "password-posta-nel-codice": {
+    "titolo": "Password scritta nel codice",
+    "rischio": "Chiunque legge il codice può usare la casella o il servizio.",
+    "rimedio": "Spostala in una configurazione protetta e cambiala: resta nella storia di git.",
+    "sbagliato": "new NetworkCredential(\"posta@esempio.it\", \"password\");",
+    "corretto": "new NetworkCredential(utente, Environment.GetEnvironmentVariable(\"SMTP_PASSWORD\"));"
+  },
+  "password-database-in-chiaro": {
+    "titolo": "Password del database in chiaro",
+    "rischio": "Chi legge il file ha le credenziali del database.",
+    "rimedio": "Usa un archivio di segreti o cifra la sezione, poi cambia la password.",
+    "sbagliato": "Server=db;User Id=app;Password=segreta;",
+    "corretto": "Server=db;Integrated Security=true;"
+  },
+  "password-in-get": {
+    "titolo": "Password inviata in GET",
+    "rischio": "La password finisce nell'indirizzo, nei log del server e nella cronologia.",
+    "rimedio": "Invia in POST e accetta solo POST sul server.",
+    "sbagliato": "$.ajax({ type: 'GET', data: { pass: p } });",
+    "corretto": "$.ajax({ type: 'POST', data: { pass: p } });"
+  },
+  "script-esterno-in-http": {
+    "titolo": "Script caricato in http",
+    "rischio": "Chi sta sulla rete può modificare lo script ed eseguirlo nel tuo sito.",
+    "rimedio": "Carica in https.",
+    "sbagliato": "<script src=\"http://esempio.it/a.js\"></script>",
+    "corretto": "<script src=\"https://esempio.it/a.js\"></script>"
+  },
+  "idor-id-utente-dalla-richiesta": {
+    "titolo": "Possibile accesso ai dati altrui (IDOR)",
+    "rischio": "Cambiando un numero nella richiesta si leggono o modificano i dati di un altro utente.",
+    "rimedio": "Prendi l'id dalla sessione, oppure controlla che chi chiama possa operare su quell'id.",
+    "sbagliato": "int id = int.Parse(Request[\"idPersona\"]);",
+    "corretto": "int id = Globale.UtenteCorrente.Id;"
+  },
+  "js-redirect-da-indirizzo": {
+    "titolo": "Possibile reindirizzamento a un altro sito",
+    "rischio": "Un link preparato apposta può portare l'utente su un sito falso, partendo dal tuo.",
+    "rimedio": "Accetta solo destinazioni interne. Se ricarichi la stessa pagina, ignora la segnalazione.",
+    "sbagliato": "location.href = location.hash.substring(1);",
+    "corretto": "var pagina = location.hash.substring(1);\nif (/^/[a-zA-Z0-9]/.test(pagina)) location.href = pagina;"
+  },
+  "js-prototype-pollution-ciclo": {
+    "titolo": "Possibile modifica del prototipo degli oggetti",
+    "rischio": "Con un nome come __proto__ si cambia il comportamento di tutti gli oggetti della pagina.",
+    "rimedio": "Scarta __proto__, constructor e prototype prima di scendere nell'oggetto.",
+    "sbagliato": "obj = obj[chiave];",
+    "corretto": "if (chiave === '__proto__' || chiave === 'constructor' || chiave === 'prototype') break;\nobj = obj[chiave];"
+  },
   "csharp-ssrf": {
     "titolo": "Il server apre un indirizzo scelto dall'utente (SSRF)",
     "rischio": "Il server può essere usato per raggiungere sistemi interni che da fuori non si vedono: altri server, pannelli di amministrazione, servizi del cloud.",

@@ -54,14 +54,14 @@ namespace SecurityTools
         public bool ControllaAllApertura { get; set; }
 
         [Category(Controlli), DisplayName("Usa le regole standard"), DefaultValue(true)]
-        [Description("Oltre alle regole dell'estensione usa anche quelle standard di Semgrep per il linguaggio del file. "
+        [Description("Oltre alle regole dell'estensione usa anche quelle standard di Opengrep per il linguaggio del file. "
             + "Serve internet: vengono scaricate le regole, il codice non viene inviato.")]
         public bool UsaRegoleStandard { get; set; } = true;
 
-        [Category(Controlli), DisplayName("Cartelle ignorate"), DefaultValue("node_modules;lib;bin;obj;packages;roslyn")]
+        [Category(Controlli), DisplayName("Cartelle ignorate"), DefaultValue("node_modules;lib;bin;obj;packages;roslyn;CKEditor;CKeditorDemo")]
         [Description("Cartelle da saltare nei controlli automatici e in quelli di più file (librerie di terzi, file compilati), "
             + "separate da punto e virgola. Accetta anche percorsi, per esempio js/plugins/tinymce.")]
-        public string CartelleIgnorate { get; set; } = "node_modules;lib;bin;obj;packages;roslyn";
+        public string CartelleIgnorate { get; set; } = "node_modules;lib;bin;obj;packages;roslyn;CKEditor;CKeditorDemo";
 
         [Category(Elenco), DisplayName("Avviso a fine controllo"), DefaultValue(true)]
         [Description("Dopo un salvataggio mostra un avviso in alto se nel file ci sono segnalazioni nuove.")]
@@ -72,9 +72,9 @@ namespace SecurityTools
             + "blu = da verificare a mano.")]
         public Mostrare QualiMostrare { get; set; } = Mostrare.Tutte;
 
-        [Category(Percorsi), DisplayName("Semgrep"), DefaultValue("semgrep")]
-        [Description("Comando o percorso completo di Semgrep. Da cambiare solo se non viene trovato.")]
-        public string PercorsoSemgrep { get; set; } = "semgrep";
+        [Category(Percorsi), DisplayName("Opengrep"), DefaultValue("opengrep")]
+        [Description("Comando o percorso completo di Opengrep. Da cambiare solo se non viene trovato.")]
+        public string PercorsoOpengrep { get; set; } = "opengrep";
 
         [Category(Percorsi), DisplayName("Gitleaks"), DefaultValue("gitleaks")]
         [Description("Comando o percorso completo di Gitleaks (versione 8.19 o successiva). Da cambiare solo se non viene trovato.")]
@@ -89,7 +89,7 @@ namespace SecurityTools
         // Un campo svuotato vale come il comando normale
         internal Programmi Programmi => new Programmi
         {
-            Semgrep = Valore(PercorsoSemgrep, "semgrep"),
+            Opengrep = Valore(PercorsoOpengrep, "opengrep"),
             Gitleaks = Valore(PercorsoGitleaks, "gitleaks"),
             Python = Valore(PercorsoPython, "python")
         };

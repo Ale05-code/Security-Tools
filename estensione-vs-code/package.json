@@ -2,7 +2,7 @@
   "name": "security-tools",
   "displayName": "Security Tools",
   "description": "Segnala vulnerabilità e password nel codice mentre lo scrivi, anche nelle pagine ASP.NET WebForms (.aspx)",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "publisher": "Ale05-code",
   "author": {
     "name": "Ale05-code"
@@ -17,7 +17,7 @@
   ],
   "keywords": [
     "security",
-    "semgrep",
+    "opengrep",
     "gitleaks",
     "webforms",
     "aspx",
@@ -30,7 +30,7 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": false,
-      "description": "L'estensione lancia Semgrep, Gitleaks e Python, quindi funziona solo nelle cartelle di cui ti fidi."
+      "description": "L'estensione lancia Opengrep, Gitleaks e Python, quindi funziona solo nelle cartelle di cui ti fidi."
     },
     "virtualWorkspaces": false
   },
@@ -74,6 +74,11 @@
       {
         "command": "securityTools.verificaInstallazione",
         "title": "Verifica l'installazione",
+        "category": "Security Tools"
+      },
+      {
+        "command": "securityTools.salvaReport",
+        "title": "Salva il report (JSON)",
         "category": "Security Tools"
       },
       {
@@ -272,7 +277,7 @@
         "securityTools.usaRegoleStandard": {
           "type": "boolean",
           "default": true,
-          "description": "Oltre alle regole dell'estensione usa anche quelle standard di Semgrep per il linguaggio del file. Serve internet: vengono scaricate le regole, il codice non viene inviato."
+          "description": "Oltre alle regole dell'estensione usa anche quelle standard di Opengrep per il linguaggio del file. Serve internet: vengono scaricate le regole, il codice non viene inviato."
         },
         "securityTools.cartelleIgnorate": {
           "type": "array",
@@ -285,15 +290,17 @@
             "bin",
             "obj",
             "packages",
-            "roslyn"
+            "roslyn",
+            "CKEditor",
+            "CKeditorDemo"
           ],
           "description": "Cartelle da saltare nei controlli automatici e in quelli di più file (librerie di terzi, file compilati). Accetta anche percorsi, per esempio js/plugins/tinymce."
         },
-        "securityTools.percorsoSemgrep": {
+        "securityTools.percorsoOpengrep": {
           "type": "string",
-          "default": "semgrep",
+          "default": "opengrep",
           "scope": "machine",
-          "description": "Comando o percorso completo di Semgrep. Da cambiare solo se non viene trovato."
+          "description": "Comando o percorso completo di Opengrep. Da cambiare solo se non viene trovato."
         },
         "securityTools.percorsoGitleaks": {
           "type": "string",

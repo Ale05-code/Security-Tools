@@ -1,10 +1,10 @@
 // CHI COMANDA I CONTROLLI: riceve "controlla questo file", lancia Controllo.cs, salva i risultati in archivio e avvisa.
 //
-//   salvi un file -> ControllaFileAsync() -> Controllo.cs lancia Semgrep e Gitleaks -> Archivio.cs ricorda i risultati
+//   salvi un file -> ControllaFileAsync() -> Controllo.cs lancia Opengrep e Gitleaks -> Archivio.cs ricorda i risultati
 //                                                                  -> editor, pannelli e barra si aggiornano
 //
 // I metodi si chiamano dal "thread principale", quello che disegna Visual Studio. I controlli girano a parte,
-// cosi' Visual Studio non si blocca mentre Semgrep lavora.
+// cosi' Visual Studio non si blocca mentre Opengrep lavora.
 
 using System;
 using System.Collections.Generic;
@@ -24,7 +24,7 @@ namespace SecurityTools
 {
     internal sealed class Controllore
     {
-        // Quanti file passare a Semgrep in una volta quando sono tanti. Pochi = avanzamento piu' preciso ma piu' lento
+        // Quanti file passare a Opengrep in una volta quando sono tanti. Pochi = avanzamento piu' preciso ma piu' lento
         private const int FilePerVolta = 25;
 
         // Dove si cercano solo i segreti si puo' andare a blocchi piu' grandi: Gitleaks e' velocissimo
@@ -472,7 +472,7 @@ namespace SecurityTools
                 {
                     try
                     {
-                        // PASSO 2 - Un solo Semgrep per tutto il blocco. I risultati si salvano alla fine, quando sono completi
+                        // PASSO 2 - Un solo Opengrep per tutto il blocco. I risultati si salvano alla fine, quando sono completi
                         List<Problema>[] risultati = null;
                         var richiesta = new Richiesta
                         {

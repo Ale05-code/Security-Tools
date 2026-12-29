@@ -1,7 +1,7 @@
 // PUNTO DI PARTENZA DELL'ESTENSIONE: collega Visual Studio (menu, salvataggio, soluzione aperta) alle altre parti.
 //
 //   Controllore.cs      fa partire i controlli              Elenco.cs          i pannelli con le segnalazioni
-//   Controllo.cs        il controllo con Semgrep            Dettagli.cs        "Come si corregge"
+//   Controllo.cs        il controllo con Opengrep            Dettagli.cs        "Come si corregge"
 //   Programma.cs        lancio dei programmi esterni        Sottolineature.cs  le righe colorate nel codice
 //   Archivio.cs         cosa e' stato trovato               Lampadina.cs       le azioni accanto alla riga
 //   Raccolta.cs         quali file controllare              Barra.cs           la scritta sotto il file
@@ -28,7 +28,7 @@ namespace SecurityTools
     // ShellInitialized + BackgroundLoad = si accende da sola all'avvio, ma senza rallentarlo
     [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
     [Guid(Comandi.Pacchetto)]
-    [InstalledProductRegistration("Security Tools", "Segnala vulnerabilità e password nel codice mentre lo scrivi", "0.4.0")]
+    [InstalledProductRegistration("Security Tools", "Segnala vulnerabilità e password nel codice mentre lo scrivi", "0.5.0")]
     [ProvideAutoLoad(VSConstants.UICONTEXT.ShellInitialized_string, PackageAutoLoadFlags.BackgroundLoad)]
     [ProvideMenuResource("Menus.ctmenu", 1)]
     [ProvideOptionPage(typeof(Opzioni), "Security Tools", "Generale", 0, 0, true)]

@@ -1,0 +1,85 @@
+# Regole Opengrep custom: CSRF nei linguaggi diversi da C# (per C#: csharp-csrf.yml).
+#
+# Sono avvisi "da verificare", basati sul testo del file: se la protezione sta in un altro file
+# (middleware, classe base) segnalano lo stesso; se il file la nomina soltanto, tacciono.
+
+rules:
+  - id: php-csrf
+    languages: [regex]
+    paths:
+      include: ["*.php"]
+    pattern-regex: |-
+      (?s)\A(?!.*(?i:csrf|nonce|check_admin_referer|X-Requested-With|hash_equals))(?=.*\$_(?:POST|GET|REQUEST)\b)(?=.*(?i:\b(?:INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+`?\w+`?\s+SET)\b|->(?:save|delete|insert|update)\s*\()).*?\K\$_(?:POST|GET|REQUEST)\b
+    message: >-
+      Possibile CSRF: il file legge la richiesta e modifica dati senza verificare un token anti-CSRF.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-352: Cross-Site Request Forgery (CSRF)"]
+      confidence: LOW
+      likelihood: MEDIUM
+      impact: MEDIUM
+
+  - id: express-csrf
+    languages: [regex]
+    paths:
+      include: ["*.js", "*.ts", "*.mjs", "*.cjs"]
+    pattern-regex: |-
+      (?s)\A(?!.*(?i:csrf|csurf|xsrf|sameSite|authorization|bearer|jwt))(?=.*(?:require\(\s*['"]express['"]\s*\)|from\s+['"]express['"])).*?\K\b(?:app|router)\.(?:post|put|patch|delete)\s*\(
+    message: >-
+      Possibile CSRF: rotta Express che modifica dati in un file senza protezione anti-CSRF (token o cookie SameSite). Se l'API si autentica con un token nell'header e non con i cookie, ignorare.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-352: Cross-Site Request Forgery (CSRF)"]
+      confidence: LOW
+      likelihood: MEDIUM
+      impact: MEDIUM
+
+  - id: python-csrf-disattivato
+    languages: [regex]
+    paths:
+      include: ["*.py"]
+    pattern-regex: |-
+      @csrf_exempt\b|\bWTF_CSRF_ENABLED['"\]]*\s*[=:]\s*False\b
+    message: >-
+      Protezione CSRF disattivata. Riattivarla, o verificare che la richiesta non si autentichi con i cookie.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-352: Cross-Site Request Forgery (CSRF)"]
+      confidence: LOW
+      likelihood: MEDIUM
+      impact: MEDIUM
+
+  - id: flask-csrf
+    languages: [regex]
+    paths:
+      include: ["*.py"]
+    pattern-regex: |-
+      (?s)\A(?!.*(?i:csrf|flask_wtf|FlaskForm|authorization|bearer|jwt))(?=.*\bfrom\s+flask\s+import\b).*?\K@\w+\.(?:(?:post|put|patch|delete)\s*\(|route\s*\([^)\n]*methods\s*=\s*[\[(][^\])]*['"](?:POST|PUT|PATCH|DELETE))
+    message: >-
+      Possibile CSRF: rotta Flask che modifica dati senza protezione (es. CSRFProtect di flask_wtf). Se la protezione e' attivata in un altro file, ignorare.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-352: Cross-Site Request Forgery (CSRF)"]
+      confidence: LOW
+      likelihood: MEDIUM
+      impact: MEDIUM
+
+  - id: spring-csrf-disattivato
+    languages: [regex]
+    paths:
+      include: ["*.java", "*.kt"]
+    pattern-regex: |-
+      \bcsrf\s*\(\s*\)\s*\.\s*disable\s*\(|\bcsrf\s*(?:\(|\{)[^;\n]{0,60}\bdisable\b
+    message: >-
+      Spring Security: protezione CSRF disattivata. Lasciarla attiva se l'accesso usa i cookie di sessione.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-352: Cross-Site Request Forgery (CSRF)"]
+      confidence: LOW
+      likelihood: MEDIUM
+      impact: MEDIUM

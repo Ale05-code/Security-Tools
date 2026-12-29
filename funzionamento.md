@@ -21,6 +21,10 @@ Security-Tools/
     ├── semgrep-rules/
     │   ├── csharp-xss.yml               regole custom: XSS in C#
     │   ├── csharp-injection.yml         regole custom: SQL injection, percorsi di file, redirect
+    │   ├── javascript.yml               regole custom: reindirizzamenti e prototype pollution
+    │   ├── generali.yml                 regole per più linguaggi: password, IDOR, http
+    │   ├── altri-csrf.yml               regole custom: CSRF in PHP, Node, Python, Java
+    │   ├── csharp-csrf.yml              regole custom: CSRF
     │   ├── csharp-altre.yml             regole custom: SSRF, XXE, deserializzazione, crittografia, password...
     │   ├── altri-linguaggi.yml          regole custom: pochi casi di JavaScript, PHP e Java non coperti
     │   └── webforms-config.yml          regole custom: configurazioni WebForms e web.config insicure
@@ -398,6 +402,49 @@ Non vengono segnalati i valori passati come **parametri** della query, i testi f
 | `csharp-insecure-random` | INFO | `Random`: un problema solo se genera password, token o codici |
 
 **Cosa nessuna regola può trovare:** gli errori di logica. Per esempio una pagina che non controlla se l'utente ha il permesso, o un ID nell'indirizzo che mostra i dati di un altro. Servono una verifica a mano e i test sull'applicazione.
+
+#### `security/semgrep-rules/csharp-csrf.yml`: CSRF
+
+| Regola | Cosa segnala |
+|---|---|
+| `csharp-csrf-handler` | `Page_Load` / `ProcessRequest` che legge la richiesta e modifica dati (o invia mail), in un file che non nomina nessuna protezione |
+| `csharp-csrf-mvc` | azione `[HttpPost]` / `[HttpPut]` / `[HttpDelete]` senza `[ValidateAntiForgeryToken]` |
+| `csharp-csrf-webmethod-get` | `UseHttpGet = true` |
+
+Sono avvisi **da verificare**. Limiti: non controllano gli eventi dei pulsanti WebForms; una protezione messa altrove (master page, classe base, modulo) non viene vista; basta che il file nomini una protezione, anche in un commento, perché non segnali niente.
+
+#### `security/semgrep-rules/altri-csrf.yml`: CSRF negli altri linguaggi
+
+| Regola | Cosa segnala |
+|---|---|
+| `php-csrf` | file PHP che legge la richiesta e modifica dati senza token |
+| `express-csrf` | rotta Express POST/PUT/PATCH/DELETE in un file senza protezione |
+| `python-csrf-disattivato` | `@csrf_exempt` o `WTF_CSRF_ENABLED = False` |
+| `flask-csrf` | rotta Flask che modifica dati in un file senza protezione |
+| `spring-csrf-disattivato` | `csrf().disable()` in Spring Security |
+
+Avvisi da verificare: guardano un file alla volta, quindi una protezione attivata altrove non viene vista.
+
+#### `security/semgrep-rules/generali.yml`: regole per più linguaggi
+
+| Regola | Cosa segnala |
+|---|---|
+| `password-posta-nel-codice` | password SMTP o di rete scritta nel codice |
+| `password-database-in-chiaro` | password in una stringa di connessione |
+| `password-in-get` | password inviata in GET |
+| `script-esterno-in-http` | script, iframe o CSS caricato in http |
+| `idor-id-utente-dalla-richiesta` | id dell'utente preso dalla richiesta (da verificare) |
+
+Limiti: guardano il testo di un file alla volta. Gli invii di mail senza limite non hanno una regola.
+
+#### `security/semgrep-rules/javascript.yml`: JavaScript
+
+| Regola | Cosa segnala |
+|---|---|
+| `js-redirect-da-indirizzo` | la pagina cambia indirizzo usando un pezzo dell'indirizzo attuale o di provenienza |
+| `js-prototype-pollution-ciclo` | un ciclo che scende in un oggetto con nomi variabili |
+
+Coprono casi che le raccolte standard, senza account, non segnalano. Sono avvisi da verificare: per esempio ricaricare la stessa pagina viene segnalato ma è innocuo.
 
 ### 9.3 `security/semgrep-rules/webforms-config.yml`: configurazioni WebForms insicure
 

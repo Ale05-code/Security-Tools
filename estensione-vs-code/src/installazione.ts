@@ -1,4 +1,4 @@
-// VERIFICA CHE SUL PC CI SIANO SEMGREP, GITLEAKS E PYTHON, e se mancano spiega come installarli.
+// VERIFICA CHE SUL PC CI SIANO OPENGREP, GITLEAKS E PYTHON, e se mancano spiega come installarli.
 
 import * as os from 'node:os';
 import * as vscode from 'vscode';
@@ -7,10 +7,10 @@ import { Dettagli } from './dettagli';
 import { lancia } from './programma';
 
 // I comandi da usare: quelli delle impostazioni oppure quelli normali
-export function programmi(uri?: vscode.Uri): { semgrep: string; gitleaks: string; python: string } {
+export function programmi(uri?: vscode.Uri): { opengrep: string; gitleaks: string; python: string } {
   const impostazioni = vscode.workspace.getConfiguration('securityTools', uri);
   return {
-    semgrep: impostazioni.get<string>('percorsoSemgrep') || 'semgrep',
+    opengrep: impostazioni.get<string>('percorsoOpengrep') || 'opengrep',
     gitleaks: impostazioni.get<string>('percorsoGitleaks') || 'gitleaks',
     python: impostazioni.get<string>('percorsoPython') || (process.platform === 'win32' ? 'python' : 'python3')
   };
@@ -31,7 +31,7 @@ export class Installazione {
 
   // 'richiesto' = true se l'ha chiesto l'utente: si ricontrolla tutto e si risponde sempre
   async verifica(richiesto: boolean): Promise<void> {
-    const { semgrep, gitleaks, python } = programmi();
+    const { opengrep, gitleaks, python } = programmi();
     const trovati = new Set(richiesto ? [] : this.memoria.get<string[]>(CHIAVE_TROVATI, []));
 
     // Python serve solo per le pagine WebForms: chi non ne ha non deve vedere avvisi inutili
@@ -40,7 +40,7 @@ export class Installazione {
 
     // Quelli gia' trovati un'altra volta si saltano: cosi' VS Code non rallenta a ogni avvio
     // 'gitleaks dir' esiste solo dalla versione 8.19: con una piu' vecchia questa prova va in errore
-    const prove: [string, string[]][] = [[semgrep, ['--version']], [gitleaks, ['dir', '--help']]];
+    const prove: [string, string[]][] = [[opengrep, ['--version']], [gitleaks, ['dir', '--help']]];
     if (servePython) {
       prove.push([python, ['-I', '-c', 'import sys; sys.exit(sys.version_info[0] != 3)']]);
     }
@@ -59,7 +59,7 @@ export class Installazione {
     if (mancanti.length > 0) {
       await this.avvisa(mancanti.map((programma) => `"${programma}"`).join(' e '), richiesto);
     } else if (richiesto) {
-      vscode.window.showInformationMessage('Security Tools: Semgrep, Gitleaks e Python funzionano, è tutto pronto.');
+      vscode.window.showInformationMessage('Security Tools: Opengrep, Gitleaks e Python funzionano, è tutto pronto.');
     }
   }
 
@@ -72,11 +72,8 @@ export class Installazione {
     const guida = 'Come si installa';
     const riprova = 'Riprova';
     const impostazioni = 'Impostazioni';
-    // Senza account Semgrep scarica molte meno regole standard: si dice subito, a chi lo sta per installare
-    const account = mancanti.includes('semgrep')
-      ? ' Dopo aver installato Semgrep crea anche un account gratuito con "semgrep login": senza, trova meno vulnerabilità.' : '';
     const scelta = await vscode.window.showWarningMessage(
-      `Security Tools: non riesco a usare ${mancanti}. Senza, i controlli di sicurezza non funzionano.${account}`,
+      `Security Tools: non riesco a usare ${mancanti}. Senza, i controlli di sicurezza non funzionano.`,
       guida, riprova, impostazioni);
     if (scelta === guida) {
       this.dettagli.mostraInstallazione();

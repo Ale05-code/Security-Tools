@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
 Traduce le pagine ASP.NET WebForms (.aspx, .ascx, .master, .asmx, .ashx) in file .cs
-che Semgrep riesce ad analizzare con le regole del registry (p/csharp, p/default, ...).
-Usato dallo step 'SAST - Semgrep (pagine WebForms)' di azure-pipelines.yml.
+che Opengrep riesce ad analizzare con le regole del registry (p/csharp, p/default, ...).
+Usato dallo step 'SAST - Opengrep (pagine WebForms)' di azure-pipelines.yml.
 
-PERCHE': Semgrep sceglie il linguaggio dall'estensione e .aspx non lo riconosce, quindi
+PERCHE': Opengrep sceglie il linguaggio dall'estensione e .aspx non lo riconosce, quindi
 il C# scritto dentro le pagine non verrebbe MAI analizzato. Traducendolo in C# valgono
 tutte le regole del registry: SQL injection, command injection, path traversal,
 deserializzazione, crittografia, XSS, ecc. Non servono regole scritte apposta.

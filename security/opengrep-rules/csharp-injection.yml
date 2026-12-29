@@ -1,4 +1,4 @@
-# Regole Semgrep custom: dati dell'utente usati in query SQL, percorsi di file e redirect (C#).
+# Regole Opengrep custom: dati dell'utente usati in query SQL, percorsi di file e redirect (C#).
 #
 # PERCHE': le regole del registry conoscono solo le classi standard (SqlCommand, ...). Se il progetto
 # usa una classe propria per il database (es. DBCaller.Query) non segnalano nulla.
@@ -125,7 +125,7 @@ rules:
       likelihood: LOW
       impact: HIGH
     pattern-sources:
-      # testo + variabile. In Semgrep "..." vale anche per piu' testi fissi uniti tra loro: quelli non si segnalano
+      # testo + variabile. In Opengrep "..." vale anche per piu' testi fissi uniti tra loro: quelli non si segnalano
       - patterns:
           - pattern: $A + $B
           - pattern-not: '"..."'

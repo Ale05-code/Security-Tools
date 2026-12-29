@@ -1,4 +1,4 @@
-// Copia nell'estensione le regole Semgrep e aspx_to_cs.py, presi dalla cartella 'security' del progetto.
+// Copia nell'estensione le regole Opengrep e aspx_to_cs.py, presi dalla cartella 'security' del progetto.
 //
 // PERCHE': il pacchetto .vsix contiene solo i file di questa cartella, ma le regole stanno in ../security.
 // Copiandole a ogni compilazione l'originale resta uno solo: si modifica la', mai dentro 'risorse'.
@@ -16,7 +16,7 @@ fs.rmSync(destinazione, { recursive: true, force: true });
 fs.mkdirSync(destinazione);
 
 // Solo quello che serve: i file di ZAP restano fuori, non devono finire nel pacchetto
-fs.cpSync(path.join(origine, 'semgrep-rules'), path.join(destinazione, 'semgrep-rules'), { recursive: true });
+fs.cpSync(path.join(origine, 'opengrep-rules'), path.join(destinazione, 'opengrep-rules'), { recursive: true });
 fs.copyFileSync(path.join(origine, 'aspx_to_cs.py'), path.join(destinazione, 'aspx_to_cs.py'));
 
 console.log('Regole e aspx_to_cs.py copiati in risorse/');

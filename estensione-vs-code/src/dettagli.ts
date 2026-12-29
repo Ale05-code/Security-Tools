@@ -28,7 +28,7 @@ export class Dettagli {
         <h3>Da evitare</h3><pre class="rosso">${pulisci(scheda.sbagliato)}</pre>
         <h3>Corretto</h3><pre class="verde">${pulisci(scheda.corretto)}</pre>
         <p class="nota">È un esempio: nomi e valori vanno adattati al tuo codice. Dopo la modifica prova la pagina.</p>`
-      : '<p class="nota">È una regola standard di Semgrep: la spiegazione è in inglese e non c\'è un esempio nostro.</p>'}
+      : '<p class="nota">È una regola standard di Opengrep: la spiegazione è in inglese e non c\'è un esempio nostro.</p>'}
       ${this.approfondimenti(problema)}
       <p class="nota">Regola: ${pulisci(problema.regola)}</p>`);
   }
@@ -49,35 +49,34 @@ export class Dettagli {
     return `<h2>Per approfondire (in inglese)</h2><ul>${voci.join('')}</ul>`;
   }
 
-  // La guida per chi non ha ancora Semgrep, Gitleaks o Python, secondo il sistema del PC
+  // La guida per chi non ha ancora Opengrep, Gitleaks o Python, secondo il sistema del PC
   mostraInstallazione(): void {
     const windows = process.platform === 'win32';
     const passi = windows ? `
       <li>Installa <b>Python 3</b> da <a href="https://www.python.org/downloads/">python.org</a>.
         Nella prima schermata spunta <b>Add Python to PATH</b>.</li>
-      <li>Apri un terminale <b>nuovo</b> e installa Semgrep:<pre>pip install semgrep</pre></li>
+      <li>Scarica <a href="https://github.com/opengrep/opengrep/releases/download/v2.2.0/opengrep_windows_x86.zip">Opengrep per Windows</a>, scompattalo in una cartella (per esempio <code>C:\opengrep</code>) e aggiungi la cartella al PATH.</li>
       <li>Installa Gitleaks:<pre>winget install Gitleaks.Gitleaks</pre></li>`
     : process.platform === 'darwin' ? `
       <li>Installa <b>Python 3</b> da <a href="https://www.python.org/downloads/">python.org</a>.</li>
-      <li>Apri un terminale e installa Semgrep:<pre>python3 -m pip install semgrep</pre></li>
+      <li>Scarica Opengrep dalla <a href="https://github.com/opengrep/opengrep/releases/tag/v2.2.0">pagina della versione 2.2.0</a>, chiamalo <code>opengrep</code> e mettilo in una cartella del PATH.</li>
       <li>Installa Gitleaks con <a href="https://brew.sh">Homebrew</a>:<pre>brew install gitleaks</pre></li>`
     : `
-      <li><b>Python 3</b> di solito c'è già. Se manca, su Ubuntu e Debian:<pre>sudo apt install python3 pipx</pre></li>
-      <li>Installa Semgrep:<pre>pipx install semgrep\npipx ensurepath</pre></li>
+      <li><b>Python 3</b> di solito c'è già. Se manca, su Ubuntu e Debian:<pre>sudo apt install python3 curl</pre></li>
+      <li>Installa Opengrep:<pre>mkdir -p ~/.local/bin\ncurl -sSL -o ~/.local/bin/opengrep https://github.com/opengrep/opengrep/releases/download/v2.2.0/opengrep_linux_x86\nchmod +x ~/.local/bin/opengrep</pre></li>
       <li>Installa Gitleaks. Non usare <code>apt</code>: la versione è troppo vecchia, serve almeno la 8.19.<pre>mkdir -p ~/.local/bin\ncurl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_${process.arch === 'arm64' ? 'arm64' : 'x64'}.tar.gz | tar -xz -C ~/.local/bin gitleaks</pre></li>`;
     this.mostra('Come si installa', `
       <h1>Cosa serve sul PC</h1>
-      <p>L'estensione usa tre programmi gratuiti: <b>Semgrep</b>, che cerca le vulnerabilità, <b>Gitleaks</b>,
-        che cerca password e chiavi, e <b>Python 3</b>, che serve a Semgrep e alle pagine <code>.aspx</code>.</p>
+      <p>L'estensione usa tre programmi gratuiti: <b>Opengrep</b>, che cerca le vulnerabilità, <b>Gitleaks</b>,
+        che cerca password e chiavi, e <b>Python 3</b>, che serve alle pagine <code>.aspx</code>.</p>
       <ol>${passi}
-        <li>Controlla che funzionino:<pre>${windows ? 'python' : 'python3'} --version\nsemgrep --version\ngitleaks version</pre></li>
-        <li>Crea un <b>account gratuito di Semgrep</b> e fai il login. Senza, Semgrep trova meno vulnerabilità:<pre>semgrep login</pre></li>
+        <li>Controlla che funzionino:<pre>${windows ? 'python' : 'python3'} --version\nopengrep --version\ngitleaks version</pre></li>
         <li><b>Chiudi e riapri VS Code</b>, tutte le finestre.</li>
       </ol>
       <h2>Non li trova ancora?</h2>
-      <p>Scrivi il percorso completo nelle impostazioni <code>securityTools.percorsoSemgrep</code>,
+      <p>Scrivi il percorso completo nelle impostazioni <code>securityTools.percorsoOpengrep</code>,
         <code>securityTools.percorsoGitleaks</code> e <code>securityTools.percorsoPython</code>. Per scoprirlo, nel terminale:</p>
-      <pre>${windows ? 'where.exe semgrep\nwhere.exe gitleaks\nwhere.exe python' : 'which semgrep\nwhich gitleaks\nwhich python3'}</pre>
+      <pre>${windows ? 'where.exe opengrep\nwhere.exe gitleaks\nwhere.exe python' : 'which opengrep\nwhich gitleaks\nwhich python3'}</pre>
       <p>Poi usa il comando <b>Security Tools: Verifica l'installazione</b>.</p>`);
   }
 

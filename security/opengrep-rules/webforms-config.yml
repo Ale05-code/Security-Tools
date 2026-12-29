@@ -1,4 +1,4 @@
-# Regole Semgrep custom: configurazioni insicure di ASP.NET WebForms.
+# Regole Opengrep custom: configurazioni insicure di ASP.NET WebForms.
 #
 # PERCHE': le direttive <%@ Page ... %> sono configurazione, non codice: la traduzione in C#
 # (security/aspx_to_cs.py) non le porta nel .cs e il registry non ha regole per le .aspx.
@@ -8,7 +8,7 @@
 # Il valore viene riconosciuto sia tra virgolette ("false") sia tra apici singoli ('false').
 # Nelle regex qui sotto l'apice e' scritto doppio ('') perche' in YAML, dentro '...', si scrive cosi'.
 #
-# Girano nello step 'SAST - Semgrep' principale, direttamente sui file .aspx/.ascx/.master/.config.
+# Girano nello step 'SAST - Opengrep' principale, direttamente sui file .aspx/.ascx/.master/.config.
 
 rules:
   - id: webforms-validaterequest-disabled

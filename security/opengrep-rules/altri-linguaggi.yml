@@ -1,4 +1,4 @@
-# Regole Semgrep custom per JavaScript/TypeScript, PHP e Java.
+# Regole Opengrep custom per JavaScript/TypeScript, PHP e Java.
 #
 # PERCHE': per questi linguaggi bastano quasi sempre le regole del registry. Qui ci sono solo i casi che,
 # provando codice vulnerabile di esempio, il registry non ha segnalato.

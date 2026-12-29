@@ -1,0 +1,74 @@
+# Regole Opengrep custom: CSRF (un altro sito fa eseguire un'azione all'utente gia' collegato).
+#
+# PERCHE': il CSRF e' una protezione che MANCA e le regole standard non lo vedono in WebForms.
+# Sono avvisi "da verificare": la protezione potrebbe stare altrove (master page, classe base, modulo).
+# Non controllano gli eventi dei pulsanti WebForms (btn_Click).
+
+rules:
+  # Pagine, handler Ajax e .ashx. Regex sull'intero file, con tre condizioni:
+  #   legge la richiesta, modifica dati, non nomina nessuna protezione.
+  # Vale sui .cs, compresi quelli tradotti da aspx_to_cs.py.
+  - id: csharp-csrf-handler
+    languages: [regex]
+    paths:
+      include: ["*.cs"]
+    pattern-regex: >-
+      (?s)\A(?!.*(?:X-Requested-With|AntiForgery|ViewStateUserKey|UrlReferrer|[Cc]srf|CSRF))(?=.*\bRequest\s*(?:\[|\.(?:QueryString|Form|Params)\b))(?=.*(?:(?i:\b(?:INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+\[?\w+\]?\s+SET)\b)|\.(?:(?:insert|update|delete|save|Insert|Update|Delete|Save)(?!Log\b|Views)\w*|[Rr]emove[A-Z]\w*|Send|SubmitChanges|SaveChanges|ExecuteNonQuery)\s*\()).*?\b\K(?:Page_Load|ProcessRequest)(?=\s*\()
+    message: >-
+      Possibile CSRF: questa pagina legge i parametri della richiesta e modifica dati (o invia mail) senza
+      controllare da dove arriva. Accettare solo POST e verificare un token anti-CSRF (o almeno l'header
+      X-Requested-With per le chiamate Ajax).
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-352: Cross-Site Request Forgery (CSRF)"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: MEDIUM
+
+  # MVC: azione che modifica dati senza [ValidateAntiForgeryToken] sul metodo o sulla classe.
+  - id: csharp-csrf-mvc
+    languages: [csharp]
+    patterns:
+      - pattern-either:
+          - pattern: |
+              [HttpPost] $R $M(...) { ... }
+          - pattern: |
+              [HttpPut] $R $M(...) { ... }
+          - pattern: |
+              [HttpDelete] $R $M(...) { ... }
+      - pattern-inside: |
+          class $C : Controller { ... }
+      - pattern-not: |
+          [ValidateAntiForgeryToken] $R $M(...) { ... }
+      - pattern-not-inside: |
+          [ValidateAntiForgeryToken] class $C : Controller { ... }
+      - pattern-not-inside: |
+          [AutoValidateAntiforgeryToken] class $C : Controller { ... }
+    message: >-
+      Azione MVC che riceve modifiche senza [ValidateAntiForgeryToken]: un altro sito puo' inviarla a nome
+      dell'utente collegato (CSRF). Aggiungere l'attributo e @Html.AntiForgeryToken() nel form.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-352: Cross-Site Request Forgery (CSRF)"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: MEDIUM
+
+  # WebMethod chiamabile con un semplice link.
+  - id: csharp-csrf-webmethod-get
+    languages: [regex]
+    paths:
+      include: ["*.cs", "*.asmx"]
+    pattern-regex: '\bUseHttpGet\s*=\s*true\b'
+    message: >-
+      UseHttpGet = true: il metodo si puo' chiamare con un semplice link o immagine da un altro sito (CSRF).
+      Se modifica dati, lasciare solo POST.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-352: Cross-Site Request Forgery (CSRF)"]
+      confidence: MEDIUM
+      likelihood: LOW
+      impact: MEDIUM

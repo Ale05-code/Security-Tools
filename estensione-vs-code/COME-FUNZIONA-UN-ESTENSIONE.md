@@ -48,7 +48,7 @@ che la cucina sa fare ma che non è sul menu non lo ordina nessuno.
 ┌──────────────────────┐        ┌──────────────────────────┐        ┌───────────────────┐
 │  Finestra di VS Code │ <────> │  Extension Host          │ ─────> │ Programmi esterni │
 │  (quello che vedi)   │        │  (dove girano le         │ <───── │ (python, git,     │
-│                      │        │   estensioni, in Node.js)│        │  semgrep, ...)    │
+│                      │        │   estensioni, in Node.js)│        │  opengrep,...)    │
 └──────────────────────┘        └──────────────────────────┘        └───────────────────┘
 ```
 
@@ -536,10 +536,10 @@ La nostra estensione è partita dalla **stessa struttura** di `demo-password`. C
 
 | In `demo-password` | Nella nostra estensione |
 |---|---|
-| una regola scritta nel codice | le regole in `security/semgrep-rules/`, le stesse della pipeline |
-| `controlla()` cerca nel testo | `controlla()` lancia **Semgrep** con lo schema della sezione 3.5 |
+| una regola scritta nel codice | le regole in `security/opengrep-rules/`, le stesse della pipeline |
+| `controlla()` cerca nel testo | `controlla()` lancia **Opengrep** con lo schema della sezione 3.5 |
 | un solo tipo di file | per le `.aspx` passa prima da `aspx_to_cs.py`, poi riporta il risultato sulla pagina originale |
-| sempre `Warning` | `ERROR`, `WARNING` e `INFO` di Semgrep diventano rosso, giallo e blu |
+| sempre `Warning` | `ERROR`, `WARNING` e `INFO` di Opengrep diventano rosso, giallo e blu |
 
 La base resta uguale: attivazione, comandi, evento al salvataggio, F5 e `.vsix`. In più ci sono l'elenco, i pulsanti,
 la lampadina e le spiegazioni: ogni parte è descritta nel `README.md` di questa cartella.

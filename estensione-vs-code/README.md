@@ -2,7 +2,7 @@
 
 # Security Tools
 
-Estensione per VS Code che **segnala le vulnerabilità mentre scrivi il codice**. Quando salvi un file lo controlla e sottolinea le righe pericolose: vulnerabilità, con Semgrep, e password o chiavi scritte nel file, con Gitleaks. Funziona anche nelle pagine ASP.NET WebForms (`.aspx`), che Semgrep da solo non sa leggere.
+Estensione per VS Code che **segnala le vulnerabilità mentre scrivi il codice**. Quando salvi un file lo controlla e sottolinea le righe pericolose: vulnerabilità, con Opengrep, e password o chiavi scritte nel file, con Gitleaks. Funziona anche nelle pagine ASP.NET WebForms (`.aspx`), che Opengrep da solo non sa leggere.
 
 È nata da un'esigenza pratica: molte applicazioni ancora in uso sono scritte con tecnologie vecchie come WebForms, che molti strumenti moderni coprono poco o per niente.
 
@@ -17,7 +17,7 @@ Servono **tutti e tre** i programmi. Se ne manca uno l'estensione avvisa e mostr
 | Programma | Come si installa | Verifica |
 |---|---|---|
 | Python 3 | [python.org](https://www.python.org/downloads/). Su Windows spunta *Add Python to PATH* | `python --version` |
-| Semgrep | `pip install semgrep` (su Linux, se `pip` dà errore: `pipx install semgrep`) | `semgrep --version` |
+| Opengrep | `curl -sSL -o ~/.local/bin/opengrep https://github.com/opengrep/opengrep/releases/download/v2.2.0/opengrep_linux_x86 && chmod +x ~/.local/bin/opengrep` (Windows: [zip](https://github.com/opengrep/opengrep/releases/download/v2.2.0/opengrep_windows_x86.zip), da aggiungere al PATH) | `opengrep --version` |
 | Gitleaks (8.19 o successiva) | Windows: `winget install Gitleaks.Gitleaks`. Mac: `brew install gitleaks`. Linux: comando qui sotto | `gitleaks version` |
 
 Su Linux non usare `apt`, la versione è troppo vecchia. Si scarica quella ufficiale:
@@ -27,13 +27,7 @@ mkdir -p ~/.local/bin
 curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz | tar -xz -C ~/.local/bin gitleaks
 ```
 
-**Dopo aver installato Semgrep crea anche un account gratuito.** Questo comando apre il browser e fa il login, basta una volta:
-
-```bash
-semgrep login
-```
-
-Senza account l'estensione funziona lo stesso, ma Semgrep scarica molte meno regole standard (per il C# 27 invece di 178) e **alcune vulnerabilità non vengono segnalate**.
+Non serve nessun account. Opengrep scarica solo le regole standard pubbliche di Opengrep, le stesse della pipeline.
 
 Alla fine riavvia VS Code.
 
@@ -43,7 +37,7 @@ Alla fine riavvia VS Code.
 2. Menu `...` in alto, poi **Install from VSIX...**
 3. Scegli il file `.vsix`.
 
-Oppure da terminale: `code --install-extension security-tools-0.4.0.vsix`
+Oppure da terminale: `code --install-extension security-tools-0.5.0.vsix`
 
 ## Come si usa
 
@@ -93,7 +87,7 @@ I comandi si trovano con `Ctrl+Shift+P`:
 | **Security Tools: Scegli quali segnalazioni mostrare** | tutte, rosse e gialle, solo rosse |
 | **Security Tools: Cancella le segnalazioni** | toglie tutte le sottolineature e ferma i controlli |
 | **Security Tools: Ripristina le segnalazioni ignorate** | fa tornare quelle nascoste con "ignora" |
-| **Security Tools: Verifica l'installazione** | dice se Semgrep, Gitleaks e Python funzionano |
+| **Security Tools: Verifica l'installazione** | dice se Opengrep, Gitleaks e Python funzionano |
 | **Security Tools: Mostra il registro** | dettagli ed errori |
 
 ## Cosa controlla
@@ -112,7 +106,7 @@ Per le vulnerabilità la copertura dipende dal linguaggio:
 
 Nella barra in basso **(solo segreti)** vuol dire che il file è stato controllato solo per password e chiavi.
 
-Per i linguaggi con poche regole Semgrep ha pochissime regole gratuite. Nella barra in basso compare **(poche regole)**: zero segnalazioni lì **non vuol dire che il file è sicuro**. Con le regole miste, usate anche per Terraform e per i linguaggi con poche regole, il controllo è più lento: circa 15 secondi.
+Per i linguaggi con poche regole Opengrep ha pochissime regole gratuite. Nella barra in basso compare **(poche regole)**: zero segnalazioni lì **non vuol dire che il file è sicuro**. Con le regole miste, usate anche per Terraform e per i linguaggi con poche regole, il controllo è più lento: circa 15 secondi.
 
 **Non controlla** le librerie, le immagini Docker e il sito in funzione: lo fa la pipeline.
 
@@ -126,21 +120,21 @@ Si cercano con `Security Tools` nella pagina Impostazioni.
 | `securityTools.controllaAllApertura` | `false` | controlla il file anche quando lo apri |
 | `securityTools.avvisoAFineControllo` | `true` | avviso in basso a destra dopo un salvataggio |
 | `securityTools.gravitaMinima` | `INFO` | nasconde le segnalazioni meno gravi |
-| `securityTools.usaRegoleStandard` | `true` | aggiunge le regole standard di Semgrep (serve internet) |
+| `securityTools.usaRegoleStandard` | `true` | aggiunge le regole standard di Opengrep (serve internet) |
 | `securityTools.cartelleIgnorate` | `node_modules`, `lib`, `bin`, `obj`, `packages`, `roslyn` | cartelle saltate, tranne con **Controlla questo file** |
-| `securityTools.percorsoSemgrep` | `semgrep` | percorso di Semgrep, se non viene trovato |
+| `securityTools.percorsoOpengrep` | `opengrep` | percorso di Opengrep, se non viene trovato |
 | `securityTools.percorsoGitleaks` | `gitleaks` | percorso di Gitleaks, se non viene trovato |
 | `securityTools.percorsoPython` | vuoto | percorso di Python, se non viene trovato |
 
 ## Privacy
 
-Il codice resta sul PC: l'estensione non lo invia a nessuno e le statistiche di Semgrep sono disattivate. Con le regole standard attive, Semgrep si collega a `semgrep.dev` solo per **scaricare le regole**. Gitleaks lavora tutto sul PC.
+Il codice resta sul PC: l'estensione non lo invia a nessuno e le statistiche di Opengrep sono disattivate. Con le regole standard attive, Opengrep si collega a `semgrep.dev` solo per **scaricare le regole**. Gitleaks lavora tutto sul PC.
 
 ## Se qualcosa non va
 
 | Problema | Cosa fare |
 |---|---|
-| "non riesco a usare semgrep" (o gitleaks, o python) | premi **Come si installa** e segui i passi, poi riavvia VS Code |
+| "non riesco a usare opengrep" (o gitleaks, o python) | premi **Come si installa** e segui i passi, poi riavvia VS Code |
 | "non controllato" nella barra in basso | quel file non è ancora stato controllato: clic per farlo |
 | Non succede nulla al salvataggio | controlla il tipo di file, le cartelle ignorate e che la cartella sia tra quelle di cui ti fidi (*Workspace Trust*) |
 | "(solo regole interne)" nella barra in basso | le regole standard sono spente o non si sono scaricate: controlla internet e salva di nuovo |
@@ -156,7 +150,7 @@ Da qui in poi è per chi vuole **capire, modificare o impacchettare** l'estensio
 
 ## L'idea in breve
 
-L'estensione **non cerca i problemi da sola**: fa da ponte tra VS Code e due programmi, Semgrep e Gitleaks. Prende il file, lo fa controllare e mostra i risultati nell'editor.
+L'estensione **non cerca i problemi da sola**: fa da ponte tra VS Code e due programmi, Opengrep e Gitleaks. Prende il file, lo fa controllare e mostra i risultati nell'editor.
 
 ## Cosa succede quando salvi un file
 
@@ -166,8 +160,8 @@ L'estensione **non cerca i problemi da sola**: fa da ponte tra VS Code e due pro
  3. raccolta.ts      la cartella è tra quelle ignorate? se sì, ci si ferma qui
  4. controllo.ts     copia il testo in una cartella temporanea (il file vero non si tocca)
  5. aspx_to_cs.py    traduce la pagina in C#, con gli stessi numeri di riga (solo per i WebForms)
- 6. Semgrep          parte due volte insieme: con le nostre regole e con quelle standard
-    Gitleaks         intanto cerca password e chiavi (se Semgrep non conosce il tipo di file, parte solo lui)
+ 6. Opengrep          parte due volte insieme: con le nostre regole e con quelle standard
+    Gitleaks         intanto cerca password e chiavi (se Opengrep non conosce il tipo di file, parte solo lui)
  7. archivio.ts      ricorda i problemi e nasconde quelli ignorati
  8. VS Code          mostra sottolineature, elenco, numero sullo scudo e barra in basso
  9. avviso           in basso a destra, solo se c'è qualcosa di nuovo
@@ -178,14 +172,14 @@ Se salvi di nuovo mentre il controllo è in corso, quello vecchio viene fermato.
 
 ## Da dove arrivano le regole e le spiegazioni
 
-| | Le nostre 49 regole | Regole standard di Semgrep |
+| | Le nostre 49 regole | Regole standard di Opengrep |
 |---|---|---|
-| **Dove stanno** | `security/semgrep-rules`, copiate in `risorse/` | scaricate da internet a ogni controllo |
+| **Dove stanno** | `security/opengrep-rules`, copiate in `risorse/` | scaricate da internet a ogni controllo |
 | **Cosa trovano** | soprattutto C#, WebForms e `web.config` | problemi noti di ogni linguaggio |
-| **Frase breve** | nel file `.yml` della regola, in italiano | di Semgrep, in inglese |
-| **"Come si corregge"** | `src/schede.ts`: rischio, rimedio ed esempi in italiano | testo e link di Semgrep, senza esempio nostro |
+| **Frase breve** | nel file `.yml` della regola, in italiano | di Opengrep, in inglese |
+| **"Come si corregge"** | `src/schede.ts`: rischio, rimedio ed esempi in italiano | testo e link di Opengrep, senza esempio nostro |
 
-Il collegamento è il **nome della regola**: se Semgrep trova `csharp-sqli-user-input`, l'estensione cerca in `schede.ts` la scheda con quel nome. Se non c'è, mostra solo il testo della regola.
+Il collegamento è il **nome della regola**: se Opengrep trova `csharp-sqli-user-input`, l'estensione cerca in `schede.ts` la scheda con quel nome. Se non c'è, mostra solo il testo della regola.
 
 Per i **segreti** trovati da Gitleaks il consiglio è sempre lo stesso, quindi c'è una scheda unica in italiano: toglierlo dal codice e cambiarlo.
 
@@ -226,8 +220,8 @@ In git va quello che **scriviamo noi**, nel pacchetto quello che serve per **far
 | File | Cosa fa |
 |---|---|
 | `extension.ts` | **il punto di partenza:** collega comandi, salvataggio e pulsanti a tutto il resto |
-| `controllo.ts` | **il motore:** traduce le `.aspx`, lancia Semgrep e Gitleaks e legge i risultati |
-| `programma.ts` | fa partire i programmi esterni (Semgrep, Gitleaks e Python) |
+| `controllo.ts` | **il motore:** traduce le `.aspx`, lancia Opengrep e Gitleaks e legge i risultati |
+| `programma.ts` | fa partire i programmi esterni (Opengrep, Gitleaks e Python) |
 | `raccolta.ts` | decide quali file controllare in una cartella o in git |
 | `archivio.ts` | ricorda cosa è stato trovato, cosa è ignorato e cosa mostrare |
 | `elenco.ts` | l'elenco delle segnalazioni, in basso e nel pannello a sinistra |
@@ -236,7 +230,7 @@ In git va quello che **scriviamo noi**, nel pacchetto quello che serve per **far
 | `lampadina.ts` | "come si corregge" e "ignora" accanto alla riga |
 | `schede.ts` | i testi e gli esempi di "Come si corregge" |
 | `dettagli.ts` | il riquadro che mostra le spiegazioni |
-| `installazione.ts` | la verifica di Semgrep, Gitleaks e Python |
+| `installazione.ts` | la verifica di Opengrep, Gitleaks e Python |
 
 Per leggere il codice conviene partire da `extension.ts`: in cima c'è la mappa degli altri file.
 
@@ -249,7 +243,7 @@ Per leggere il codice conviene partire da `extension.ts`: in cima c'è la mappa 
 
 ## Cosa serve per svilupparla
 
-Oltre a Python, Semgrep e Gitleaks serve **Node.js** ([nodejs.org](https://nodejs.org)), che installa anche `npm` e `npx`:
+Oltre a Python, Opengrep e Gitleaks serve **Node.js** ([nodejs.org](https://nodejs.org)), che installa anche `npm` e `npx`:
 
 - **`npm`** scarica gli attrezzi e lancia i comandi del progetto. È come `pip` per Python.
 - **`npx`** scarica un programma e lo lancia subito, senza aggiungerlo al progetto. Qui lo usa `npm run pacchetto` per lanciare `vsce`, lo strumento di Microsoft che crea i pacchetti.
@@ -266,7 +260,7 @@ Si lanciano tutti dalla cartella `estensione-vs-code`.
 | `npm run compile` | copia le regole, compila `src/` in `out/`, controlla le schede | dopo una modifica |
 | `npm run watch` | ricompila da solo a ogni salvataggio dei `.ts` (non ricopia le regole) | mentre si lavora al codice |
 | `npm run pacchetto` | crea il pacchetto `.vsix` (compila da solo) | per installarla o distribuirla |
-| `code --install-extension security-tools-0.4.0.vsix` | installa il pacchetto | alla fine |
+| `code --install-extension security-tools-0.5.0.vsix` | installa il pacchetto | alla fine |
 | `code --uninstall-extension Ale05-code.security-tools` | la toglie | se non serve più |
 
 ## Provarla con F5
@@ -309,7 +303,7 @@ code --extensionDevelopmentPath=/percorso/completo/estensione-vs-code /percorso/
    ```bash
    code --install-extension security-tools-0.4.1.vsix
    ```
-4. Dai il file `.vsix` a chi serve. Dovrà avere anche Semgrep, Gitleaks e Python.
+4. Dai il file `.vsix` a chi serve. Dovrà avere anche Opengrep, Gitleaks e Python.
 
 Il comando elenca i file inseriti. Un `.vsix` è un normale archivio zip: chi lo riceve può leggere tutto, quindi **non deve contenere password o dati privati**. Quello che non è scritto in `.vscodeignore` finisce dentro.
 
@@ -317,7 +311,7 @@ Il comando elenca i file inseriti. Un `.vsix` è un normale archivio zip: chi lo
 
 | Voglio cambiare... | File |
 |---|---|
-| una regola | `../security/semgrep-rules/`, **mai** in `risorse/` |
+| una regola | `../security/opengrep-rules/`, **mai** in `risorse/` |
 | una spiegazione o un esempio | `src/schede.ts` |
 | i pulsanti del pannello a sinistra | `src/azioni.ts` |
 | comandi, menu e impostazioni | `package.json`, più il codice in `src/extension.ts` |

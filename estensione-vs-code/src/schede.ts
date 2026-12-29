@@ -1,6 +1,6 @@
 // LE SCHEDE "COME SI CORREGGE": una per ognuna delle nostre regole.
 //
-// Il nome a sinistra deve essere uguale all'id della regola in security/semgrep-rules.
+// Il nome a sinistra deve essere uguale all'id della regola in security/opengrep-rules.
 // Quando aggiungi una regola aggiungi qui la sua scheda: se manca non si rompe niente, ma l'utente
 // vede solo il messaggio della regola. 'npm run compile' avvisa se ne manca qualcuna.
 
@@ -114,6 +114,150 @@ lnk.NavigateUrl = "Cerca.aspx?q=" + HttpUtility.UrlEncode(txtCerca.Text);`
     corretto: `lblNome.Text = HttpUtility.HtmlEncode(riga["Nome"].ToString());
 
 <%#: Eval("Descrizione") %>`
+  },
+
+  // C# - CSRF (csharp-csrf.yml)
+
+  'csharp-csrf-handler': {
+    titolo: 'Possibile CSRF: la pagina modifica dati senza controllare chi la chiama',
+    rischio: 'Un altro sito può far eseguire l\'azione al browser di un utente già collegato, senza che se ne accorga.',
+    rimedio: 'Accetta solo POST e verifica un token anti-CSRF. Per le chiamate Ajax basta almeno controllare l\'header X-Requested-With. Se la protezione c\'è già altrove, ignora la segnalazione.',
+    sbagliato: `protected void Page_Load(object sender, EventArgs e)
+{
+    Cancella(Request["id"]);
+}`,
+    corretto: `protected void Page_Load(object sender, EventArgs e)
+{
+    if (Request.HttpMethod != "POST"
+        || Request.Headers["X-Requested-With"] != "XMLHttpRequest")
+    {
+        Response.StatusCode = 403;
+        Response.End();
+    }
+    Cancella(Request.Form["id"]);
+}`
+  },
+  'csharp-csrf-mvc': {
+    titolo: 'CSRF: azione MVC senza token',
+    rischio: 'Un altro sito può inviare il form a nome dell\'utente collegato.',
+    rimedio: 'Aggiungi [ValidateAntiForgeryToken] all\'azione e @Html.AntiForgeryToken() nel form.',
+    sbagliato: `[HttpPost]
+public ActionResult Cancella(int id)`,
+    corretto: `[HttpPost]
+[ValidateAntiForgeryToken]
+public ActionResult Cancella(int id)`
+  },
+  'csharp-csrf-webmethod-get': {
+    titolo: 'CSRF: metodo chiamabile con un link',
+    rischio: 'Basta un link o un\'immagine in un altro sito per chiamare il metodo a nome dell\'utente.',
+    rimedio: 'Se il metodo modifica dati, togli UseHttpGet = true.',
+    sbagliato: `[WebMethod]
+[ScriptMethod(UseHttpGet = true)]
+public static void Cancella(int id)`,
+    corretto: `[WebMethod]
+public static void Cancella(int id)`
+  },
+
+  // CSRF, altri linguaggi (altri-csrf.yml)
+
+  'php-csrf': {
+    titolo: 'Possibile CSRF in PHP',
+    rischio: 'Un altro sito può far eseguire un\'azione al browser di un utente già collegato.',
+    rimedio: 'Metti un token casuale nella sessione e nel form, e controllalo prima di modificare i dati.',
+    sbagliato: `elimina($_POST['id']);`,
+    corretto: `if (!hash_equals($_SESSION['csrf'], $_POST['csrf'] ?? '')) {
+    http_response_code(403);
+    exit;
+}
+elimina($_POST['id']);`
+  },
+  'express-csrf': {
+    titolo: 'Possibile CSRF in Express',
+    rischio: 'Un altro sito può far eseguire un\'azione al browser di un utente già collegato.',
+    rimedio: 'Usa un middleware anti-CSRF o cookie con SameSite. Se l\'API usa un token nell\'header, ignora la segnalazione.',
+    sbagliato: `app.use(session({ secret }));`,
+    corretto: `app.use(session({ secret, cookie: { sameSite: 'lax', httpOnly: true } }));`
+  },
+  'python-csrf-disattivato': {
+    titolo: 'Protezione CSRF disattivata',
+    rischio: 'Un altro sito può far eseguire un\'azione al browser di un utente già collegato.',
+    rimedio: 'Togli l\'esenzione, a meno che la richiesta non usi i cookie per autenticarsi.',
+    sbagliato: `@csrf_exempt
+def cancella(request):`,
+    corretto: `def cancella(request):`
+  },
+  'flask-csrf': {
+    titolo: 'Possibile CSRF in Flask',
+    rischio: 'Un altro sito può far eseguire un\'azione al browser di un utente già collegato.',
+    rimedio: 'Attiva CSRFProtect di flask_wtf.',
+    sbagliato: `app = Flask(__name__)`,
+    corretto: `app = Flask(__name__)
+CSRFProtect(app)`
+  },
+  'spring-csrf-disattivato': {
+    titolo: 'Protezione CSRF disattivata in Spring',
+    rischio: 'Un altro sito può far eseguire un\'azione al browser di un utente già collegato.',
+    rimedio: 'Non disattivarla se l\'accesso usa i cookie di sessione.',
+    sbagliato: `http.csrf().disable();`,
+    corretto: `http.csrf(Customizer.withDefaults());`
+  },
+
+  // PER PIU' LINGUAGGI (generali.yml)
+
+  'password-posta-nel-codice': {
+    titolo: 'Password scritta nel codice',
+    rischio: 'Chiunque legge il codice può usare la casella o il servizio.',
+    rimedio: 'Spostala in una configurazione protetta e cambiala: resta nella storia di git.',
+    sbagliato: `new NetworkCredential("posta@esempio.it", "password");`,
+    corretto: `new NetworkCredential(utente, Environment.GetEnvironmentVariable("SMTP_PASSWORD"));`
+  },
+  'password-database-in-chiaro': {
+    titolo: 'Password del database in chiaro',
+    rischio: 'Chi legge il file ha le credenziali del database.',
+    rimedio: 'Usa un archivio di segreti o cifra la sezione, poi cambia la password.',
+    sbagliato: `Server=db;User Id=app;Password=segreta;`,
+    corretto: `Server=db;Integrated Security=true;`
+  },
+  'password-in-get': {
+    titolo: 'Password inviata in GET',
+    rischio: 'La password finisce nell\'indirizzo, nei log del server e nella cronologia.',
+    rimedio: 'Invia in POST e accetta solo POST sul server.',
+    sbagliato: `$.ajax({ type: 'GET', data: { pass: p } });`,
+    corretto: `$.ajax({ type: 'POST', data: { pass: p } });`
+  },
+  'script-esterno-in-http': {
+    titolo: 'Script caricato in http',
+    rischio: 'Chi sta sulla rete può modificare lo script ed eseguirlo nel tuo sito.',
+    rimedio: 'Carica in https.',
+    sbagliato: `<script src="http://esempio.it/a.js"></script>`,
+    corretto: `<script src="https://esempio.it/a.js"></script>`
+  },
+  'idor-id-utente-dalla-richiesta': {
+    titolo: 'Possibile accesso ai dati altrui (IDOR)',
+    rischio: 'Cambiando un numero nella richiesta si leggono o modificano i dati di un altro utente.',
+    rimedio: 'Prendi l\'id dalla sessione, oppure controlla che chi chiama possa operare su quell\'id.',
+    sbagliato: `int id = int.Parse(Request["idPersona"]);`,
+    corretto: `int id = Globale.UtenteCorrente.Id;`
+  },
+
+
+  // JAVASCRIPT (javascript.yml)
+
+  'js-redirect-da-indirizzo': {
+    titolo: 'Possibile reindirizzamento a un altro sito',
+    rischio: 'Un link preparato apposta può portare l\'utente su un sito falso, partendo dal tuo.',
+    rimedio: 'Accetta solo destinazioni interne. Se ricarichi la stessa pagina, ignora la segnalazione.',
+    sbagliato: `location.href = location.hash.substring(1);`,
+    corretto: `var pagina = location.hash.substring(1);
+if (/^\/[a-zA-Z0-9]/.test(pagina)) location.href = pagina;`
+  },
+  'js-prototype-pollution-ciclo': {
+    titolo: 'Possibile modifica del prototipo degli oggetti',
+    rischio: 'Con un nome come __proto__ si cambia il comportamento di tutti gli oggetti della pagina.',
+    rimedio: 'Scarta __proto__, constructor e prototype prima di scendere nell\'oggetto.',
+    sbagliato: `obj = obj[chiave];`,
+    corretto: `if (chiave === '__proto__' || chiave === 'constructor' || chiave === 'prototype') break;
+obj = obj[chiave];`
   },
 
   // C# - ALTRE (csharp-altre.yml)
@@ -519,7 +663,7 @@ const SCHEDA_SEGRETI: Scheda = {
 .env`
 };
 
-// La scheda di una regola, oppure undefined se non c'e' (regole standard di Semgrep)
+// La scheda di una regola, oppure undefined se non c'e' (regole standard di Opengrep)
 export function schedaDi(regola: string): Scheda | undefined {
   return SCHEDE[regola] ?? (regola.startsWith(PREFISSO_SEGRETI) ? SCHEDA_SEGRETI : undefined);
 }

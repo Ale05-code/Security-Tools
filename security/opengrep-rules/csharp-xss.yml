@@ -1,4 +1,4 @@
-# Regole Semgrep custom: XSS in C# (ASP.NET WebForms, MVC, Core).
+# Regole Opengrep custom: XSS in C# (ASP.NET WebForms, MVC, Core).
 #
 # PERCHE': il registry gratuito (p/csharp, p/default, p/xss, ...) non ha regole XSS per C#
 # classico: Response.Write, Label.Text, RegisterStartupScript ecc. non vengono controllati.
@@ -15,7 +15,7 @@
 #
 # Limiti:
 #   - il dato viene seguito solo dentro lo stesso file;
-#   - Semgrep non vede il tipo dei controlli WebForms (e' nel .designer.cs), quindi si guarda il nome:
+#   - Opengrep non vede il tipo dei controlli WebForms (e' nel .designer.cs), quindi si guarda il nome:
 #     .Text e .SelectedValue valgono per qualsiasi nome, tranne etichette, pulsanti e link (lbl, btn, lnk, ...);
 #     .Value e .SelectedItem solo con i PREFISSI soliti (txtNome, hidId, ddlTipo, ...).
 
@@ -307,6 +307,17 @@ rules:
               public $RET $ACTION(..., string $P, ...) { ... }
           - pattern: $P
     pattern-sanitizers:
+      # Un indirizzo che inizia con "/" resta un percorso, non puo' diventare 'javascript:'.
+      # Una riga per ogni lunghezza della concatenazione: "/" + a, "/" + a + b, ...
+      - pattern: '"=~/^\//" + $X0'
+      - pattern: '"=~/^\//" + $X0 + $X1'
+      - pattern: '"=~/^\//" + $X0 + $X1 + $X2'
+      - pattern: '"=~/^\//" + $X0 + $X1 + $X2 + $X3'
+      - pattern: '"=~/^\//" + $X0 + $X1 + $X2 + $X3 + $X4'
+      - pattern: '"=~/^\//" + $X0 + $X1 + $X2 + $X3 + $X4 + $X5'
+      - pattern: '"=~/^\//" + $X0 + $X1 + $X2 + $X3 + $X4 + $X5 + $X6'
+      - pattern: '"=~/^\//" + $X0 + $X1 + $X2 + $X3 + $X4 + $X5 + $X6 + $X7'
+      - pattern: '"=~/^\//" + $X0 + $X1 + $X2 + $X3 + $X4 + $X5 + $X6 + $X7 + $X8'
       - pattern: $ENC.UrlEncode(...)
       - pattern: $ENC.UrlPathEncode(...)
       - pattern: Uri.EscapeDataString(...)

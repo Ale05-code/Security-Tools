@@ -31,7 +31,7 @@ namespace SecurityTools
             }
         }
 
-        // La scheda di una regola, oppure null se non c'e' (regole standard di Semgrep).
+        // La scheda di una regola, oppure null se non c'e' (regole standard di Opengrep).
         // Per i segreti trovati da Gitleaks ce n'e' una sola, uguale per tutti
         public static Scheda Di(string regola)
         {

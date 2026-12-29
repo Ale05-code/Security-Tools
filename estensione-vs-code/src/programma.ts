@@ -1,4 +1,4 @@
-// LANCIARE UN PROGRAMMA ESTERNO (Semgrep, Gitleaks o Python) e leggere quello che stampa.
+// LANCIARE UN PROGRAMMA ESTERNO (Opengrep, Gitleaks o Python) e leggere quello che stampa.
 
 import { execFile } from 'node:child_process';
 
@@ -56,7 +56,7 @@ export function lancia(
         fallito(new Error(`${programma} non ha finito entro ${minutiMassimi} minuti ed è stato fermato.`));
         return;
       }
-      // Altri errori: la spiegazione sta in quello che il programma ha scritto. Semgrep, con --json,
+      // Altri errori: la spiegazione sta in quello che il programma ha scritto. Opengrep, con --json,
       // la mette nell'uscita normale invece che in quella degli errori
       const dettagli = (errori.trim() || uscita.trim() || errore.message).slice(0, 2000);
       fallito(new Error(`${programma} è terminato con un errore: ${dettagli}`));

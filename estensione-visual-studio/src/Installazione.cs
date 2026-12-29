@@ -1,4 +1,4 @@
-// VERIFICA CHE SUL PC CI SIANO SEMGREP, GITLEAKS E PYTHON, e se mancano spiega come installarli.
+// VERIFICA CHE SUL PC CI SIANO OPENGREP, GITLEAKS E PYTHON, e se mancano spiega come installarli.
 
 using System;
 using System.Collections.Generic;
@@ -38,7 +38,7 @@ namespace SecurityTools
             // 'gitleaks dir' esiste solo dalla versione 8.19: con una piu' vecchia questa prova va in errore
             var prove = new[]
             {
-                (Programma: programmi.Semgrep, Argomenti: new[] { "--version" }),
+                (Programma: programmi.Opengrep, Argomenti: new[] { "--version" }),
                 (Programma: programmi.Gitleaks, Argomenti: new[] { "dir", "--help" }),
                 (Programma: programmi.Python, Argomenti: new[] { "-I", "-c", "import sys; sys.exit(sys.version_info[0] != 3)" })
             };
@@ -70,7 +70,7 @@ namespace SecurityTools
             else if (richiesto)
             {
                 await _controllore.Avvisi.MostraAsync(KnownMonikers.StatusOK,
-                    "Security Tools: Semgrep, Gitleaks e Python funzionano, è tutto pronto.", false);
+                    "Security Tools: Opengrep, Gitleaks e Python funzionano, è tutto pronto.", false);
             }
         }
 
@@ -82,11 +82,8 @@ namespace SecurityTools
                 return;
             }
             _giaAvvisato = true;
-            // Senza account Semgrep scarica molte meno regole standard: si dice subito, a chi lo sta per installare
-            var account = mancanti.Contains("semgrep")
-                ? " Dopo aver installato Semgrep crea anche un account gratuito con \"semgrep login\": senza, trova meno vulnerabilità." : "";
             var scelta = await _controllore.Avvisi.MostraAsync(KnownMonikers.StatusWarning,
-                $"Security Tools: non riesco a usare {mancanti}. Senza, i controlli di sicurezza non funzionano.{account}",
+                $"Security Tools: non riesco a usare {mancanti}. Senza, i controlli di sicurezza non funzionano.",
                 true, Guida, Riprova, Impostazioni);
             if (scelta == Guida)
             {

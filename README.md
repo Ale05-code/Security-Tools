@@ -15,11 +15,11 @@ Strumenti per trovare le **vulnerabilità nel codice** e le **password dimentica
 
 Questo progetto nasce da un'esigenza pratica: **trovare le vulnerabilità in applicazioni scritte con tecnologie vecchie ma ancora in uso**, prima di tutto ASP.NET WebForms.
 
-Molti siti aziendali girano ancora su pagine `.aspx`. Contengono login, dati personali e query al database, ma molti strumenti moderni le coprono poco o per niente. Semgrep, per esempio, conosce bene il C#, ma **non riconosce i file `.aspx`**: il codice scritto dentro le pagine viene saltato. Il rischio è doppio, perché un report senza errori fa credere che il codice sia sicuro, quando in realtà nessuno l'ha guardato.
+Molti siti aziendali girano ancora su pagine `.aspx`. Contengono login, dati personali e query al database, ma molti strumenti moderni le coprono poco o per niente. Opengrep, il motore usato qui, per esempio conosce bene il C#, ma **non riconosce i file `.aspx`**: il codice scritto dentro le pagine viene saltato. Il rischio è doppio, perché un report senza errori fa credere che il codice sia sicuro, quando in realtà nessuno l'ha guardato.
 
 Qui il problema è affrontato in tre modi:
 
-1. **Una traduzione:** `aspx_to_cs.py` trasforma le pagine WebForms in C# che Semgrep sa leggere, con gli stessi numeri di riga.
+1. **Una traduzione:** `aspx_to_cs.py` trasforma le pagine WebForms in C# che Opengrep sa leggere, con gli stessi numeri di riga.
 2. **Regole scritte apposta** per quello che le regole standard non vedono: classi di accesso al database fatte in casa, controlli WebForms, impostazioni insicure del `web.config`.
 3. **Controlli nei momenti giusti:** mentre si scrive, con l'estensione, e prima di unire il codice, con la pipeline.
 
@@ -59,8 +59,8 @@ L'estensione avvisa subito, la pipeline è la rete di sicurezza: se qualcuno non
 ├── TEMPLATE.md                  cos'è il template e come usarlo in un progetto
 ├── funzionamento.md             guida dettagliata alle scansioni
 ├── security/                    quello che pipeline ed estensione hanno in comune
-│   ├── aspx_to_cs.py            traduce le pagine WebForms in C# per Semgrep
-│   ├── semgrep-rules/           le 49 regole Semgrep scritte per questo progetto
+│   ├── aspx_to_cs.py            traduce le pagine WebForms in C# per Opengrep
+│   ├── opengrep-rules/          le 64 regole scritte per questo progetto
 │   └── zap/                     solo per la pipeline
 │       ├── zap-targets.txt      modello: ogni progetto ha il suo
 │       └── zap_auth_hook.py     aggiunge i token di autenticazione alle richieste di ZAP
@@ -74,15 +74,15 @@ L'estensione avvisa subito, la pipeline è la rete di sicurezza: se qualcuno non
 
 ## L'estensione in breve
 
-Cerca vulnerabilità, con Semgrep, e password o chiavi scritte nei file, con Gitleaks.
+Cerca vulnerabilità, con Opengrep (derivato open source di Semgrep), e password o chiavi scritte nei file, con Gitleaks.
 
-Sul PC servono **Python 3**, **Semgrep** e **Gitleaks**. Per creare il pacchetto serve anche **Node.js**.
+Sul PC servono **Python 3**, **Opengrep** e **Gitleaks**. Per creare il pacchetto serve anche **Node.js**.
 
 ```bash
 cd estensione-vs-code
 npm install
 npm run pacchetto
-code --install-extension security-tools-0.4.0.vsix
+code --install-extension security-tools-0.5.0.vsix
 ```
 
 Poi si apre un progetto e si salva un file, oppure si clicca la **S a forma di scudo** nella barra a sinistra. Tutti i dettagli sono nel [README dell'estensione](estensione-vs-code/README.md).
@@ -97,7 +97,7 @@ Poi si apre un progetto e si salva un file, oppure si clicca la **S a forma di s
 
 | Cosa | Strumento | Quando |
 |---|---|---|
-| Codice scritto da noi, comprese le pagine WebForms (`.aspx`, `.ascx`, `.master`, `.ashx`, `.asmx`) | Semgrep | PR / Leggera |
+| Codice scritto da noi, comprese le pagine WebForms (`.aspx`, `.ascx`, `.master`, `.ashx`, `.asmx`) | Opengrep | PR / Leggera |
 | Segreti nei file (password, chiavi, token) | Gitleaks | PR / Leggera |
 | Configurazione dell'infrastruttura (Kubernetes, Terraform, Azure Pipelines) | Checkov | PR / Leggera |
 | Dockerfile | Hadolint | PR / Leggera |
@@ -131,7 +131,6 @@ Si creano in *Pipelines > Edit > Variables*, con *Keep this value secret*.
 
 | Variabile | A cosa serve |
 |---|---|
-| `SEMGREP_APP_TOKEN` | Facoltativa: usa Semgrep Cloud. Senza, Semgrep gira con le regole gratuite |
 | `ZAP_BEARER_TOKEN` | Token per l'header `Authorization` nelle scansioni API di ZAP |
 | `ZAP_HEADER_TOKEN` | Token per l'header `Token` nelle scansioni API di ZAP |
 | `ZAP_AUTH_URL_REGEX` | Facoltativa: limita gli URL a cui ZAP manda i token |
@@ -145,11 +144,11 @@ Si creano in *Pipelines > Edit > Variables*, con *Keep this value secret*.
 
 ## Modificare le regole
 
-Le regole stanno in `security/semgrep-rules` e valgono **sia per la pipeline sia per l'estensione**:
+Le regole stanno in `security/opengrep-rules` e valgono **sia per la pipeline sia per l'estensione**:
 
 1. Modifica il file `.yml` e controlla che sia valido:
    ```bash
-   semgrep scan --validate --metrics off --config security/semgrep-rules
+   opengrep scan --validate --config security/opengrep-rules
    ```
 2. Se la regola è nuova, aggiungi la sua spiegazione in `estensione-vs-code/src/schede.ts`.
 3. **Pipeline:** la modifica vale per tutti i progetti appena arriva su `main`. Prima conviene provarla su un ramo (vedi [TEMPLATE.md](TEMPLATE.md#modificare-il-template-senza-rompere-gli-altri)).
@@ -165,4 +164,4 @@ Le regole stanno in `security/semgrep-rules` e valgono **sia per la pipeline sia
 
 Copyright © 2026 **Ale05-code**. Distribuito con licenza **MIT**: si può usare, modificare e ridistribuire, anche per lavoro, a patto di lasciare il nome dell'autore e il testo della licenza. È fornito senza garanzie. Il testo completo è nel file [LICENSE](LICENSE).
 
-Semgrep, Gitleaks, Checkov, Hadolint, Trivy e OWASP ZAP non fanno parte di questo repo: vengono installati o scaricati a parte e hanno le loro licenze. Lo stesso vale per le regole standard di Semgrep.
+Opengrep, Gitleaks, Checkov, Hadolint, Trivy e OWASP ZAP non fanno parte di questo repo: vengono installati o scaricati a parte e hanno le loro licenze. Lo stesso vale per le regole standard di Semgrep.

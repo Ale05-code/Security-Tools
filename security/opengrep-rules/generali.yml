@@ -1,0 +1,84 @@
+# Regole Opengrep custom valide per piu' linguaggi: password nel codice e nelle configurazioni,
+# password in GET, script caricati in http, accesso ai dati altrui (IDOR).
+# Sono basate sul testo: nei messaggi non compare mai il valore della password.
+
+rules:
+  - id: password-posta-nel-codice
+    languages: [regex]
+    paths:
+      include: ["*.cs", "*.vb", "*.java", "*.kt", "*.php", "*.py", "*.js", "*.ts"]
+    pattern-regex: |-
+      (?m)^(?![ \t]*(?://|#|\*))[^\n]*?(?:\bNetworkCredential\s*\(\s*(?:@?"[^"\n]*"|[\w.\[\]]+)\s*,\s*@?"[^"\n]+"|->Password\s*=\s*['"][^'"$\n]+['"]|\.login\(\s*['"][^'"\n]+['"]\s*,\s*['"][^'"\n]+['"]|\bauth\s*:\s*\{[^}\n]*\bpass\s*:\s*['"][^'"\n]+['"])
+    message: >-
+      Password scritta nel codice (posta o accesso di rete). Spostarla in configurazione protetta e CAMBIARLA: resta nella storia di git.
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: ["CWE-798: Use of Hard-coded Credentials"]
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: MEDIUM
+
+  - id: password-database-in-chiaro
+    languages: [regex]
+    paths:
+      include: ["*.cs", "*.vb", "*.java", "*.kt", "*.php", "*.py", "*.js", "*.ts", "*.config", "*.json", "*.yml", "*.yaml", "*.xml", "*.ini", "*.properties", "*.env"]
+    pattern-regex: |-
+      (?i)(?:\b(?:server|data source|host)\s*=[^"'\n]*;\s*(?:password|pwd)\s*=\s*(?![{$%*<])[^;"'\n]+|\b(?:password|pwd)\s*=\s*(?![{$%*<])[^;"'\n]+;[^"'\n]*\b(?:server|data source|host)\s*=|\b(?:mongodb(?:\+srv)?|postgres(?:ql)?|mysql|sqlserver|redis|amqp)://[^:/\s"']+:(?![{$<*])[^@\s"']+@)
+    message: >-
+      Password del database in chiaro. Spostarla in un archivio di segreti (o cifrare la sezione) e cambiarla.
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: ["CWE-798: Use of Hard-coded Credentials"]
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: MEDIUM
+
+  - id: password-in-get
+    languages: [regex]
+    paths:
+      include: ["*.js", "*.ts", "*.html", "*.aspx", "*.ascx", "*.master", "*.cshtml", "*.php"]
+    pattern-regex: |-
+      (?is)(?:\b(?:type|method)\s*:\s*['"]GET['"](?=(?:(?!\$\.ajax|\bfetch\().){0,300}?\b(?:pass|pwd|password)\b)|\b(?:pass|pwd|password)\b\s*=(?!=)(?:(?!\bfunction\b|\.done\()[\s\S]){0,250}?\K\b(?:type|method)\s*:\s*['"]GET['"]|[?&](?:pass|pwd|password)=['"]\s*\+|\$\.get\([^;]{0,200}\b(?:pass|pwd|password)\b)
+    message: >-
+      Password inviata in GET: finisce nell'indirizzo, nei log del server e nella cronologia. Usare POST.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-598: Use of GET Request Method With Sensitive Query Strings"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: MEDIUM
+
+  - id: script-esterno-in-http
+    languages: [regex]
+    paths:
+      include: ["*.html", "*.htm", "*.aspx", "*.ascx", "*.master", "*.cshtml", "*.php", "*.jsp", "*.vue"]
+    pattern-regex: |-
+      (?i)<(?:script|iframe)\b[^>\n]*?\bsrc\s*=\s*["']http://(?!localhost|127\.)|<link\b(?=[^>\n]*stylesheet)[^>\n]*?\bhref\s*=\s*["']http://(?!localhost|127\.)
+    message: >-
+      Script, iframe o foglio di stile caricato in http: chi sta sulla rete puo' modificarlo. Usare https.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-829: Inclusion of Functionality from Untrusted Control Sphere"]
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: MEDIUM
+
+  - id: idor-id-utente-dalla-richiesta
+    languages: [regex]
+    paths:
+      include: ["*.cs", "*.php", "*.js", "*.ts", "*.py", "*.java"]
+    pattern-regex: |-
+      (?m)^(?![ \t]*(?://|#|\*))[^\n]*?(?i:\bRequest(?:\.(?:QueryString|Form|Params))?\[\s*"(?:id_?(?:persona|utente|user|cliente|account|studente|docente|tutor)|(?:persona|utente|user|cliente|account|studente|docente|tutor)_?id)"\s*\]|\$_(?:GET|POST|REQUEST)\[\s*['"](?:id_?(?:persona|utente|user|cliente|account|studente|docente|tutor)|(?:persona|utente|user|cliente|account|studente|docente|tutor)_?id)['"]\s*\]|\breq\.(?:query|body|params)\.(?:id_?(?:persona|utente|user|cliente|account|studente|docente|tutor)|(?:persona|utente|user|cliente|account|studente|docente|tutor)_?id)\b|\brequest\.(?:GET|POST|args|form)(?:\.get\(|\[)\s*['"](?:id_?(?:persona|utente|user|cliente|account|studente|docente|tutor)|(?:persona|utente|user|cliente|account|studente|docente|tutor)_?id)['"]|\.getParameter\(\s*"(?:id_?(?:persona|utente|user|cliente|account|studente|docente|tutor)|(?:persona|utente|user|cliente|account|studente|docente|tutor)_?id)")
+    message: >-
+      Possibile accesso ai dati altrui (IDOR): l'id dell'utente arriva dalla richiesta. Verificare che chi chiama possa operare su quell'id, o prenderlo dalla sessione.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-639: Authorization Bypass Through User-Controlled Key"]
+      confidence: LOW
+      likelihood: MEDIUM
+      impact: MEDIUM

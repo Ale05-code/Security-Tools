@@ -2,7 +2,7 @@
 
 # Security Tools per Visual Studio 2022
 
-La stessa estensione di [VS Code](../estensione-vs-code/README.md), per chi programma in **Visual Studio** su Windows. Quando salvi un file lo controlla e sottolinea le righe pericolose: vulnerabilità, con Semgrep, e password o chiavi scritte nel file, con Gitleaks. Funziona anche nelle pagine ASP.NET WebForms (`.aspx`).
+La stessa estensione di [VS Code](../estensione-vs-code/README.md), per chi programma in **Visual Studio** su Windows. Quando salvi un file lo controlla e sottolinea le righe pericolose: vulnerabilità, con Opengrep, e password o chiavi scritte nel file, con Gitleaks. Funziona anche nelle pagine ASP.NET WebForms (`.aspx`).
 
 > **Stato: da provare.** Il controllo dei file è stato confrontato con quello di VS Code e dà gli stessi risultati. La parte grafica dentro Visual Studio invece non è ancora stata provata.
 
@@ -13,20 +13,14 @@ Servono **tutti e tre** i programmi. Se ne manca uno l'estensione avvisa e mostr
 | Programma | Come si installa | Verifica |
 |---|---|---|
 | Python 3 | [python.org](https://www.python.org/downloads/), spuntando *Add Python to PATH* | `python --version` |
-| Semgrep | `pip install semgrep` | `semgrep --version` |
+| Opengrep | [scarica lo zip](https://github.com/opengrep/opengrep/releases/download/v2.2.0/opengrep_windows_x86.zip), scompattalo e aggiungi la cartella al PATH | `opengrep --version` |
 | Gitleaks (8.19 o successiva) | `winget install Gitleaks.Gitleaks` | `gitleaks version` |
 
-**Dopo aver installato Semgrep crea anche un account gratuito.** Questo comando apre il browser e fa il login, basta una volta:
-
-```bash
-semgrep login
-```
-
-Senza account l'estensione funziona lo stesso, ma Semgrep scarica molte meno regole standard (per il C# 27 invece di 178) e **alcune vulnerabilità non vengono segnalate**.
+Non serve nessun account. Opengrep scarica solo le regole standard pubbliche di Opengrep, le stesse della pipeline.
 
 ## Come si installa
 
-Serve il file `security-tools-visual-studio-0.4.0.vsix`. **Non è tra i file del progetto:** lo crea GitHub e si scarica dalla scheda **Actions** del repo, come spiegato in [Come si crea il pacchetto](#come-si-crea-il-pacchetto). Chi l'ha già ricevuto può partire da qui:
+Serve il file `security-tools-visual-studio-0.5.0.vsix`. **Non è tra i file del progetto:** lo crea GitHub e si scarica dalla scheda **Actions** del repo, come spiegato in [Come si crea il pacchetto](#come-si-crea-il-pacchetto). Chi l'ha già ricevuto può partire da qui:
 
 1. Chiudi Visual Studio.
 2. Fai doppio clic sul file `.vsix` e conferma.
@@ -111,7 +105,7 @@ A chi deve usare l'estensione si dà **solo il `.vsix`**. Gli altri due servono 
 
 ### Fare una versione nuova
 
-Il numero, per esempio `0.4.0`, va cambiato in tre punti: `source.extension.vsixmanifest`, il `.csproj` e `src/Estensione.cs`.
+Il numero, per esempio `0.5.0`, va cambiato in tre punti: `source.extension.vsixmanifest`, il `.csproj` e `src/Estensione.cs`.
 
 ## Come è fatta
 

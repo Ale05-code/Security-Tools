@@ -1,4 +1,4 @@
-# Regole Semgrep custom: altre vulnerabilita' del codice C# (oltre a XSS, SQL injection, file e redirect).
+# Regole Opengrep custom: altre vulnerabilita' del codice C# (oltre a XSS, SQL injection, file e redirect).
 #
 # PERCHE': provando codice vulnerabile di esempio, le regole gratuite del registry per C# non hanno
 # segnalato questi casi. Per Python, Java, Go, PHP e JavaScript invece
@@ -695,10 +695,15 @@ rules:
       confidence: MEDIUM
       likelihood: MEDIUM
       impact: MEDIUM
-    pattern-either:
-      - pattern: SecurityProtocolType.Ssl3
-      - pattern: SecurityProtocolType.Tls
-      - pattern: SecurityProtocolType.Tls11
+    patterns:
+      - pattern-either:
+          - pattern: SecurityProtocolType.Ssl3
+          - pattern: SecurityProtocolType.Tls
+          - pattern: SecurityProtocolType.Tls11
+          # Valori uniti con '|' su piu' righe
+          - pattern-regex: '\|[ \t]*SecurityProtocolType\.(?:Ssl3|Tls11|Tls)\b'
+      # Non segnala le righe dentro un commento /* ... */ che inizia a capo riga
+      - pattern-not-regex: '(?m)^[ \t]*/\*(?:[^*]|\*(?!/))*\*/'
 
   # HASH DEBOLI
   - id: csharp-weak-hash
@@ -856,6 +861,8 @@ rules:
       - pattern-inside: |
           try { ... } catch ($T $EX) { ... }
       - pattern-either:
+          - pattern: $J[$K] = <... $EX.Message ...>
+          - pattern: $J[$K] = <... $EX.ToString() ...>
           - pattern: Response.Write(<... $EX.ToString() ...>)
           - pattern: $C.Response.Write(<... $EX.ToString() ...>)
           - pattern: $L.Text = <... $EX.ToString() ...>

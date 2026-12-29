@@ -6,7 +6,7 @@ const path = require('node:path');
 const { SCHEDE } = require('../out/schede.js');
 
 // Gli id delle regole: si leggono dalle righe "- id: nome-regola" dei file .yml
-const cartella = path.join(__dirname, '..', 'risorse', 'semgrep-rules');
+const cartella = path.join(__dirname, '..', 'risorse', 'opengrep-rules');
 const regole = fs.readdirSync(cartella)
   .filter((nome) => /\.ya?ml$/.test(nome))
   .flatMap((nome) => [...fs.readFileSync(path.join(cartella, nome), 'utf8').matchAll(/^\s*- id:\s*(\S+)/gm)])

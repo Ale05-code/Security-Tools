@@ -1,5 +1,5 @@
 // IL CONTROLLO DI UNO O PIU' FILE: prepara una copia temporanea, traduce le pagine WebForms,
-// lancia Semgrep (vulnerabilita') e Gitleaks (password e chiavi) e restituisce i problemi trovati.
+// lancia Opengrep (vulnerabilita') e Gitleaks (password e chiavi) e restituisce i problemi trovati.
 //
 // E' la versione C# di estensione-vs-code/src/controllo.ts: se si cambia una, va cambiata anche l'altra.
 // Questo file non usa niente di Visual Studio: sa solo controllare. A mostrare i risultati pensa Controllore.cs.
@@ -19,7 +19,7 @@ namespace SecurityTools
     // In ordine: numero piu' alto = piu' grave
     public enum Gravita { INFO, WARNING, ERROR }
 
-    // Un problema trovato. Righe e colonne partono da 1, come le scrive Semgrep
+    // Un problema trovato. Righe e colonne partono da 1, come le scrive Opengrep
     public sealed class Problema
     {
         public string Regola;
@@ -45,7 +45,7 @@ namespace SecurityTools
     // I programmi da usare
     public sealed class Programmi
     {
-        public string Semgrep = "semgrep";
+        public string Opengrep = "opengrep";
         public string Gitleaks = "gitleaks";
         public string Python = "python";
     }
@@ -61,24 +61,24 @@ namespace SecurityTools
 
     public static class Controllo
     {
-        // Davanti al nome delle regole di Gitleaks, per distinguerle da quelle di Semgrep
+        // Davanti al nome delle regole di Gitleaks, per distinguerle da quelle di Opengrep
         public const string PrefissoSegreti = "gitleaks-";
 
         // Gruppo dei file in cui si cercano solo i segreti. E' un controllo molto veloce
         public const string SoloSegreti = "solo segreti";
 
-        // File piu' grandi di cosi' vengono saltati da Semgrep (stesso limite della pipeline)
+        // File piu' grandi di cosi' vengono saltati da Opengrep (stesso limite della pipeline)
         private const int DimensioneMassima = 1_000_000;
 
-        // Pagine WebForms: contengono C# che Semgrep non sa leggere, vanno tradotte
+        // Pagine WebForms: contengono C# che Opengrep non sa leggere, vanno tradotte
         public static readonly HashSet<string> PagineWebForms =
             new HashSet<string> { ".aspx", ".ascx", ".master", ".ashx", ".asmx" };
 
-        // Raccolta mista di Semgrep per tanti linguaggi: si usa dove non c'e' una raccolta dedicata, o e' troppo piccola.
+        // Raccolta mista di Opengrep per tanti linguaggi: si usa dove non c'e' una raccolta dedicata, o e' troppo piccola.
         // E' piu' lenta (circa 15 secondi), per questo non si usa per tutti
         private const string Mista = "p/default";
 
-        // Regole standard di Semgrep da aggiungere alle nostre, secondo il tipo di file.
+        // Regole standard di Opengrep da aggiungere alle nostre, secondo il tipo di file.
         // Lista vuota = si usano solo le nostre (il web.config non ha regole standard)
         private static readonly Dictionary<string, string[]> RegolePerTipo = CreaTabella(
             // .NET
@@ -96,7 +96,7 @@ namespace SecurityTools
             // Nessuna raccolta dedicata: solo quella mista
             (".cpp .cc .cxx .hpp .hh .sh .bash .sol .clj .lua .html .htm .yml .yaml .json", Mista));
 
-        // Tipi per cui Semgrep ha pochissime regole gratuite: zero segnalazioni qui NON vuol dire "file sicuro",
+        // Tipi per cui Opengrep ha pochissime regole gratuite: zero segnalazioni qui NON vuol dire "file sicuro",
         // e l'estensione lo scrive nella barra sotto il file
         private static readonly HashSet<string> PocheRegole = new HashSet<string>(
             ".c .h .cpp .cc .cxx .hpp .hh .swift .sh .bash .clj .lua .html .htm .json".Split(' '));
@@ -119,9 +119,9 @@ namespace SecurityTools
             return nome == "dockerfile" ? nome : Path.GetExtension(nome);
         }
 
-        // I file con le stesse regole standard formano un gruppo e si possono controllare insieme con un solo Semgrep.
+        // I file con le stesse regole standard formano un gruppo e si possono controllare insieme con un solo Opengrep.
         // File di gruppi diversi no: ognuno prenderebbe anche le regole degli altri, e l'elenco cambierebbe al salvataggio.
-        // Per i tipi che Semgrep non conosce (.env, .txt, .sql, ...) si cercano solo i segreti
+        // Per i tipi che Opengrep non conosce (.env, .txt, .sql, ...) si cercano solo i segreti
         public static string GruppoDi(string percorso)
         {
             return RegolePerTipo.TryGetValue(TipoDi(percorso), out var regole) ? string.Join(",", regole) : SoloSegreti;
@@ -137,10 +137,10 @@ namespace SecurityTools
             var file = richiesta.File;
             var tipi = file.Select(uno => TipoDi(uno.Percorso)).ToList();
             var descrizione = file.Count == 1 ? file[0].Nome : $"{file.Count} file";
-            var usaSemgrep = RegolePerTipo.TryGetValue(tipi[0], out var standard);
-            var avviso = !usaSemgrep ? SoloSegreti : tipi.Any(PocheRegole.Contains) ? "poche regole" : "";
+            var usaOpengrep = RegolePerTipo.TryGetValue(tipi[0], out var standard);
+            var avviso = !usaOpengrep ? SoloSegreti : tipi.Any(PocheRegole.Contains) ? "poche regole" : "";
 
-            // Semgrep salterebbe i file troppo grandi senza dire niente, e sembrerebbero puliti: meglio un errore chiaro
+            // Opengrep salterebbe i file troppo grandi senza dire niente, e sembrerebbero puliti: meglio un errore chiaro
             if (file.Any(uno => TroppoGrande(uno.Testo)))
             {
                 throw new InvalidOperationException("file più grande di 1 MB: non viene controllato.");
@@ -191,14 +191,14 @@ namespace SecurityTools
 
                 async Task EseguiGruppoAsync(string[] regole)
                 {
-                    var uscita = await Programma.LanciaAsync(richiesta.Programmi.Semgrep, ArgomentiSemgrep(regole),
+                    var uscita = await Programma.LanciaAsync(richiesta.Programmi.Opengrep, ArgomentiOpengrep(regole),
                         temporanea, segnale, minuti).ConfigureAwait(false);
                     var risposta = JObject.Parse(uscita);
                     // Errori parziali (codice non capito, regola troppo lenta): il resto e' valido, ma va detto
                     var errori = (risposta["errors"] as JArray)?.Count ?? 0;
                     if (errori > 0)
                     {
-                        registra($"{descrizione}: Semgrep non è riuscito a leggere tutto ({errori} avvisi)");
+                        registra($"{descrizione}: Opengrep non è riuscito a leggere tutto ({errori} avvisi)");
                     }
                     Aggiungi(LeggiRisultati(risposta));
                 }
@@ -228,11 +228,11 @@ namespace SecurityTools
                 }
 
                 var gruppi = new List<Task> { CercaSegretiAsync() };
-                if (usaSemgrep)
+                if (usaOpengrep)
                 {
-                    gruppi.Add(EseguiGruppoAsync(new[] { Path.Combine(richiesta.Risorse, "semgrep-rules") }));
+                    gruppi.Add(EseguiGruppoAsync(new[] { Path.Combine(richiesta.Risorse, "opengrep-rules") }));
                 }
-                if (usaSemgrep && standard.Length > 0)
+                if (usaOpengrep && standard.Length > 0)
                 {
                     if (richiesta.RegoleStandard)
                     {
@@ -273,17 +273,19 @@ namespace SecurityTools
             }
         }
 
-        // Le opzioni di Semgrep: gli stessi limiti della pipeline (azure-pipelines.yml)
-        private static IEnumerable<string> ArgomentiSemgrep(string[] regole)
+        // Le opzioni di Opengrep: gli stessi limiti della pipeline (azure-pipelines.yml)
+        private static IEnumerable<string> ArgomentiOpengrep(string[] regole)
         {
             return new[] { "scan" }
                 .Concat(regole.SelectMany(regola => new[] { "--config", regola }))
                 .Concat(new[]
                 {
+                    // segue un dato anche da un metodo all'altro dello stesso file, come nella pipeline
+                    "--taint-intrafile",
+                    // I normali link <a href="http://..."> sono quasi sempre falsi allarmi
+                    "--exclude-rule", "html.security.plaintext-http-link.plaintext-http-link",
                     "--json",                         // risultati in un formato facile da leggere per un programma
                     "--quiet",
-                    "--metrics", "off",               // non invia statistiche
-                    "--disable-version-check",
                     "--no-git-ignore",                // la cartella temporanea non e' un repo git
                     "--timeout", "30",                // massimo 30 secondi per regola
                     "--max-target-bytes", DimensioneMassima.ToString(CultureInfo.InvariantCulture),
@@ -291,7 +293,7 @@ namespace SecurityTools
                 });
         }
 
-        // Trasforma la risposta di Semgrep nel nostro elenco di problemi, ognuno col numero del suo file
+        // Trasforma la risposta di Opengrep nel nostro elenco di problemi, ognuno col numero del suo file
         private static IEnumerable<(int, Problema)> LeggiRisultati(JObject risposta)
         {
             foreach (var risultato in risposta["results"])

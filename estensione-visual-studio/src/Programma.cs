@@ -1,4 +1,4 @@
-// LANCIARE UN PROGRAMMA ESTERNO (Semgrep, Gitleaks o Python) e leggere quello che stampa.
+// LANCIARE UN PROGRAMMA ESTERNO (Opengrep, Gitleaks o Python) e leggere quello che stampa.
 
 using System;
 using System.Collections.Generic;
@@ -93,7 +93,7 @@ namespace SecurityTools
                     {
                         throw new ProgrammaNonTrovato(programma);
                     }
-                    // Altri errori: la spiegazione sta in quello che il programma ha scritto. Semgrep, con --json,
+                    // Altri errori: la spiegazione sta in quello che il programma ha scritto. Opengrep, con --json,
                     // la mette nell'uscita normale invece che in quella degli errori
                     var dettagli = lamentele.Length > 0 ? lamentele : stampato.Trim();
                     throw new InvalidOperationException($"{programma} è terminato con un errore ({processo.ExitCode}): "
@@ -103,7 +103,7 @@ namespace SecurityTools
         }
 
         // Cerca il programma SOLO nelle cartelle dei programmi. Se lo facesse Windows guarderebbe prima nella cartella
-        // corrente, che puo' essere il progetto aperto: un semgrep.exe finto messo li' dentro verrebbe eseguito
+        // corrente, che puo' essere il progetto aperto: un opengrep.exe finto messo li' dentro verrebbe eseguito
         public static string Trova(string programma)
         {
             if (Path.IsPathRooted(programma))
@@ -182,7 +182,7 @@ namespace SecurityTools
             return testo.Append('\\', barre * 2).Append('"').ToString();
         }
 
-        // Semgrep avvia a sua volta altri programmi. Windows li puo' chiudere tutti insieme solo se stanno in un "job":
+        // Opengrep avvia a sua volta altri programmi. Windows li puo' chiudere tutti insieme solo se stanno in un "job":
         // cosi' non ne resta nessuno acceso quando si ferma un controllo o si chiude Visual Studio
         private sealed class Gruppo : IDisposable
         {

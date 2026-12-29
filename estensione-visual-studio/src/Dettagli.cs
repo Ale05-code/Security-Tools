@@ -69,7 +69,7 @@ namespace SecurityTools
                 }
                 else
                 {
-                    pezzi.Add(Nota("È una regola standard di Semgrep: la spiegazione è in inglese e non c'è un esempio nostro."));
+                    pezzi.Add(Nota("È una regola standard di Opengrep: la spiegazione è in inglese e non c'è un esempio nostro."));
                 }
                 pezzi.AddRange(Approfondimenti(problema));
                 pezzi.Add(Nota("Regola: " + problema.Regola));
@@ -96,23 +96,22 @@ namespace SecurityTools
             yield return elenco;
         }
 
-        // La guida per chi non ha ancora Semgrep, Gitleaks o Python
+        // La guida per chi non ha ancora Opengrep, Gitleaks o Python
         public void MostraInstallazione()
         {
             _ultima = () => Pagina(
                 Titolo("Cosa serve sul PC", 20, 12),
-                Testo("L'estensione usa tre programmi gratuiti: Semgrep, che cerca le vulnerabilità, Gitleaks, che cerca password e chiavi, "
-                    + "e Python 3, che serve a Semgrep e alle pagine .aspx."),
+                Testo("L'estensione usa tre programmi gratuiti: Opengrep, che cerca le vulnerabilità, Gitleaks, che cerca password e chiavi, "
+                    + "e Python 3, che serve alle pagine .aspx."),
                 new Paragraph(new Run("1. Installa Python 3 da ")) { Margin = new Thickness(0, 8, 0, 4), Inlines = { Link("python.org", "https://www.python.org/downloads/"), new Run(". Nella prima schermata spunta Add Python to PATH.") } },
-                Testo("2. Apri un terminale nuovo e installa Semgrep:"), Codice("pip install semgrep", null),
+                Testo("2. Scarica Opengrep, scompattalo in una cartella (per esempio C:\\opengrep) e aggiungi la cartella al PATH:"), Codice("https://github.com/opengrep/opengrep/releases/download/v2.2.0/opengrep_windows_x86.zip", null),
                 Testo("3. Installa Gitleaks:"), Codice("winget install Gitleaks.Gitleaks", null),
-                Testo("4. Controlla che funzionino:"), Codice("python --version\nsemgrep --version\ngitleaks version", null),
-                Testo("5. Crea un account gratuito di Semgrep e fai il login. Senza, Semgrep trova meno vulnerabilità:"), Codice("semgrep login", null),
-                Testo("6. Torna qui e usa Estensioni > Security Tools > Verifica l'installazione."),
+                Testo("4. Controlla che funzionino:"), Codice("python --version\nopengrep --version\ngitleaks version", null),
+                Testo("5. Torna qui e usa Estensioni > Security Tools > Verifica l'installazione."),
                 Titolo("Non li trova ancora?", 15, 18),
                 Testo("Chiudi e riapri Visual Studio. Se non basta scrivi il percorso completo in Strumenti > Opzioni > Security Tools, "
                     + "nella parte Programmi. Per scoprirlo, nel terminale:"),
-                Codice("where.exe semgrep\nwhere.exe gitleaks\nwhere.exe python", null));
+                Codice("where.exe opengrep\nwhere.exe gitleaks\nwhere.exe python", null));
             _ultima();
         }
 

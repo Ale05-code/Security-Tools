@@ -11,10 +11,11 @@ const AZIONI: Azione[] = [
   ['Controlla il file aperto', 'play', 'controllaFile', 'Controlla adesso il file che stai guardando'],
   ['Controlla i file modificati', 'git-compare', 'controllaModificati', 'Controlla i file cambiati dall\'ultimo commit'],
   ['Controlla tutta la cartella', 'folder-opened', 'controllaCartella', 'Controlla tutto il progetto aperto: può richiedere alcuni minuti'],
+  ['Salva il report (JSON)', 'save', 'salvaReport', 'Salva in un file tutto quello che e\' stato trovato, anche le segnalazioni nascoste'],
   ['Scegli quali mostrare', 'filter', 'filtra', 'Tutte, rosse e gialle, oppure solo rosse'],
   ['Cancella le segnalazioni', 'clear-all', 'cancellaSegnalazioni', 'Svuota l\'elenco e ferma i controlli in corso'],
   ['Ripristina quelle ignorate', 'eye', 'ripristinaIgnorate', 'Fa tornare le segnalazioni nascoste con "ignora"'],
-  ['Verifica l\'installazione', 'tools', 'verificaInstallazione', 'Controlla che Semgrep, Gitleaks e Python funzionino'],
+  ['Verifica l\'installazione', 'tools', 'verificaInstallazione', 'Controlla che Opengrep, Gitleaks e Python funzionino'],
   ['Mostra il registro', 'output', 'mostraRegistro', 'Dettagli dei controlli ed errori']
 ];
 

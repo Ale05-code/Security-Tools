@@ -1,0 +1,59 @@
+# Regole Opengrep custom per JavaScript: coprono casi che, senza account, le raccolte standard non segnalano.
+
+rules:
+  - id: js-redirect-da-indirizzo
+    languages: [javascript, typescript]
+    mode: taint
+    message: >-
+      La pagina cambia indirizzo usando un pezzo dell'indirizzo attuale o della pagina di provenienza: se chi
+      attacca riesce a sceglierlo, porta l'utente su un altro sito. Controllare che la destinazione sia interna.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-601: URL Redirection to Untrusted Site ('Open Redirect')"]
+      confidence: LOW
+      likelihood: LOW
+      impact: MEDIUM
+    pattern-sources:
+      - pattern-either:
+          - pattern: location.search
+          - pattern: location.hash
+          - pattern: location.href
+          - pattern: location.pathname
+          - pattern: window.location.search
+          - pattern: window.location.hash
+          - pattern: window.location.href
+          - pattern: window.location.pathname
+          - pattern: document.referrer
+          - pattern: document.URL
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: location.href = $U
+              - pattern: window.location.href = $U
+              - pattern: window.location = $U
+              - pattern: location.replace($U)
+              - pattern: location.assign($U)
+              - pattern: window.location.replace($U)
+              - pattern: window.location.assign($U)
+          - focus-metavariable: $U
+
+  - id: js-prototype-pollution-ciclo
+    languages: [javascript, typescript]
+    message: >-
+      Un ciclo scende dentro un oggetto seguendo nomi variabili: con un nome come __proto__ si modificano
+      tutti gli oggetti (prototype pollution). Scartare __proto__, constructor e prototype.
+    severity: WARNING
+    metadata:
+      category: security
+      cwe: ["CWE-1321: Improperly Controlled Modification of Object Prototype Attributes"]
+      confidence: LOW
+      likelihood: LOW
+      impact: MEDIUM
+    patterns:
+      - pattern-either:
+          - pattern-inside: for (...; ...; ...) { ... }
+          - pattern-inside: for (var $I in $X) { ... }
+          - pattern-inside: while (...) { ... }
+      - pattern: $E = $E[$K]
+      - pattern-not: $E = $E[0]

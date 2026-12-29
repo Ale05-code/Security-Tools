@@ -149,6 +149,24 @@ export class Archivio {
       .reduce((somma, voce) => somma + voce.tutte.length - this.visibili(voce.uri).length, 0);
   }
 
+  // Tutto quello che e' stato trovato, anche le segnalazioni nascoste, per il report in JSON.
+  // Non contiene pezzi di codice: cosi' nel file non finiscono password o chiavi
+  rapporto() {
+    return [...this.file.values()].flatMap(({ uri, tutte }) => {
+      const visibili = new Set(this.visibili(uri));
+      return tutte.map((segnalazione) => ({
+        file: vscode.workspace.asRelativePath(uri, false),
+        riga: segnalazione.problema.riga,
+        gravita: segnalazione.problema.gravita,
+        regola: segnalazione.problema.regola,
+        messaggio: segnalazione.problema.messaggio,
+        cwe: segnalazione.problema.cwe,
+        stato: visibili.has(segnalazione) ? 'visibile'
+          : this.ignorate.has(segnalazione.firma) ? 'ignorata' : 'nascosta dal filtro'
+      }));
+    }).sort((a, b) => PESO[b.gravita] - PESO[a.gravita] || a.file.localeCompare(b.file) || a.riga - b.riga);
+  }
+
   controllato(uri: vscode.Uri): boolean {
     return this.file.has(uri.toString());
   }
@@ -219,7 +237,7 @@ function firma(uri: vscode.Uri, righe: string[], problema: Problema): string {
   return `${vscode.workspace.asRelativePath(uri)}|${problema.regola}|${codice}`;
 }
 
-// Da righe e colonne di Semgrep (che partono da 1) alla zona dell'editor (che parte da 0)
+// Da righe e colonne di Opengrep (che partono da 1) alla zona dell'editor (che parte da 0)
 function zonaDaSottolineare(righe: string[], problema: Problema): vscode.Range {
   // Il limite serve solo per sicurezza, se la riga non esistesse
   const numero = Math.min(Math.max(problema.riga - 1, 0), righe.length - 1);

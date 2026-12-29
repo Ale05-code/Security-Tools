@@ -153,7 +153,7 @@ namespace SecurityTools
             Aggiungi(KnownMonikers.Filter, "Scegli quali mostrare", "Tutte, rosse e gialle, oppure solo rosse", () => Menu(Comandi.ContestoFiltro));
             Aggiungi(KnownMonikers.ClearWindowContent, "Cancella le segnalazioni", "Svuota l'elenco e ferma i controlli in corso", () => Controllore?.CancellaSegnalazioni());
             Aggiungi(KnownMonikers.Visible, "Ripristina quelle ignorate", "Fa tornare le segnalazioni nascoste con \"ignora\"", () => Controllore?.RipristinaIgnorate());
-            Aggiungi(KnownMonikers.Settings, "Verifica l'installazione", "Controlla che Semgrep, Gitleaks e Python funzionino", () => Controllore?.VerificaInstallazione());
+            Aggiungi(KnownMonikers.Settings, "Verifica l'installazione", "Controlla che Opengrep, Gitleaks e Python funzionino", () => Controllore?.VerificaInstallazione());
             Aggiungi(KnownMonikers.Output, "Mostra il registro", "Dettagli dei controlli ed errori", () => Controllore?.MostraRegistro());
             return elenco;
         }

@@ -1,15 +1,16 @@
 // PUNTO DI PARTENZA DELL'ESTENSIONE: collega VS Code (comandi, salvataggio, pulsanti) alle altre parti.
 //
-//   salvi un file -> controllaDocumento() -> controllo.ts lancia Semgrep -> archivio.ts ricorda i risultati
+//   salvi un file -> controllaDocumento() -> controllo.ts lancia Opengrep -> archivio.ts ricorda i risultati
 //                                                                        -> editor, scheda e barra si aggiornano
 //
-//   controllo.ts      il controllo con Semgrep          lampadina.ts      "Come si corregge" e "Ignora"
+//   controllo.ts      il controllo con Opengrep          lampadina.ts      "Come si corregge" e "Ignora"
 //   archivio.ts       cosa e' stato trovato             dettagli.ts       il riquadro con le spiegazioni
 //   elenco.ts         la scheda Sicurezza               schede.ts         i testi delle spiegazioni
 //   barra.ts          la scritta in basso               installazione.ts  verifica dei programmi
 //   raccolta.ts       quali file controllare            programma.ts      lancio dei programmi esterni
 //   azioni.ts         i pulsanti nel pannello di sinistra
 
+import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { Archivio, Segnalazione, testoNascoste } from './archivio';
@@ -23,7 +24,7 @@ import { Lampadina } from './lampadina';
 import { ProgrammaNonTrovato } from './programma';
 import { fileModificati, fileNellaCartella, inCartellaIgnorata, leggiTesto } from './raccolta';
 
-// Quanti file passare a Semgrep in una volta quando sono tanti. Pochi = avanzamento piu' preciso ma piu' lento
+// Quanti file passare a Opengrep in una volta quando sono tanti. Pochi = avanzamento piu' preciso ma piu' lento
 const FILE_PER_VOLTA = 25;
 
 // Dove si cercano solo i segreti si puo' andare a blocchi piu' grandi: Gitleaks e' velocissimo
@@ -316,7 +317,7 @@ export function activate(context: vscode.ExtensionContext) {
         }
       }
 
-      // PASSO 3 - Un solo Semgrep per tutto il blocco. I risultati si salvano alla fine, quando sono completi
+      // PASSO 3 - Un solo Opengrep per tutto il blocco. I risultati si salvano alla fine, quando sono completi
       if (letti.length > 0) {
         try {
           let risultati: Problema[][] = [];
@@ -488,10 +489,38 @@ export function activate(context: vscode.ExtensionContext) {
       barra.svuota();
     }),
 
+    // "Salva il report": tutto quello che e' in archivio, in un file JSON scelto dall'utente
+    comando('salvaReport', async () => {
+      const segnalazioni = archivio.rapporto();
+      if (segnalazioni.length === 0) {
+        vscode.window.showInformationMessage('Security Tools: non c\'è niente da salvare. Prima esegui un controllo.');
+        return;
+      }
+      // Di partenza si propone la cartella personale e non il progetto: il report non deve finire in git
+      const nome = `report-sicurezza-${new Date().toISOString().slice(0, 10)}.json`;
+      const destinazione = await vscode.window.showSaveDialog({
+        defaultUri: vscode.Uri.file(path.join(os.homedir(), nome)),
+        filters: { JSON: ['json'] },
+        saveLabel: 'Salva il report'
+      });
+      if (!destinazione) {
+        return;
+      }
+      const conta = (gravita: Gravita) => segnalazioni.filter((voce) => voce.gravita === gravita).length;
+      const report = {
+        creato: new Date().toISOString(),
+        totale: segnalazioni.length,
+        perGravita: { ERROR: conta('ERROR'), WARNING: conta('WARNING'), INFO: conta('INFO') },
+        segnalazioni
+      };
+      await vscode.workspace.fs.writeFile(destinazione, Buffer.from(JSON.stringify(report, null, 2), 'utf8'));
+      vscode.window.showInformationMessage(`Security Tools: report salvato (${segnalazioni.length} segnalazioni) in ${destinazione.fsPath}`);
+    }),
+
     // "Mostra il registro": apre il pannello Output con i dettagli
     comando('mostraRegistro', () => registro.show()),
 
-    // "Verifica l'installazione": controlla che Semgrep, Gitleaks e Python funzionino
+    // "Verifica l'installazione": controlla che Opengrep, Gitleaks e Python funzionino
     comando('verificaInstallazione', () => installazione.verifica(true))
   ];
 
@@ -567,7 +596,7 @@ export function activate(context: vscode.ExtensionContext) {
   const lampadina = vscode.languages.registerCodeActionsProvider({ scheme: 'file' }, new Lampadina(archivio),
     { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] });
 
-  // Tutto quello che abbiamo acceso: VS Code lo spegne da solo alla chiusura. L'ultima voce ferma i Semgrep
+  // Tutto quello che abbiamo acceso: VS Code lo spegne da solo alla chiusura. L'ultima voce ferma i Opengrep
   // ancora in corso, altrimenti continuerebbero a girare anche a VS Code chiuso
   context.subscriptions.push(
     sottolineature, registro, barra, dettagli, ...schede, azioni, lampadina, ...comandi, ...eventi,

@@ -8,7 +8,7 @@
     <RootNamespace>SecurityTools</RootNamespace>
     <AssemblyName>SecurityTools.VisualStudio</AssemblyName>
     <LangVersion>latest</LangVersion>
-    <Version>0.4.0</Version>
+    <Version>0.5.0</Version>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
@@ -48,7 +48,7 @@
 
   <!-- Regole e traduttore si prendono direttamente da ../security: sono gli stessi file della pipeline -->
   <ItemGroup>
-    <Content Include="..\security\semgrep-rules\**\*.yml" Link="risorse\semgrep-rules\%(Filename)%(Extension)" IncludeInVSIX="true" VSIXSubPath="risorse\semgrep-rules" />
+    <Content Include="..\security\opengrep-rules\**\*.yml" Link="risorse\opengrep-rules\%(Filename)%(Extension)" IncludeInVSIX="true" VSIXSubPath="risorse\opengrep-rules" />
     <Content Include="..\security\aspx_to_cs.py" Link="risorse\aspx_to_cs.py" IncludeInVSIX="true" VSIXSubPath="risorse" />
     <Content Include="immagini\icona.png" IncludeInVSIX="true" VSIXSubPath="immagini" />
     <Content Include="LICENSE.txt" IncludeInVSIX="true" />

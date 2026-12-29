@@ -1,5 +1,5 @@
 // IL CONTROLLO DI UNO O PIU' FILE: prepara una copia temporanea, traduce le pagine WebForms,
-// lancia Semgrep (vulnerabilita') e Gitleaks (password e chiavi) e restituisce i problemi trovati.
+// lancia Opengrep (vulnerabilita') e Gitleaks (password e chiavi) e restituisce i problemi trovati.
 //
 // Questo file non usa l'API di VS Code: sa solo controllare. A mostrare i risultati pensa extension.ts.
 
@@ -10,7 +10,7 @@ import { lancia } from './programma';
 
 export type Gravita = 'ERROR' | 'WARNING' | 'INFO';
 
-// Un problema trovato. Righe e colonne partono da 1, come le scrive Semgrep
+// Un problema trovato. Righe e colonne partono da 1, come le scrive Opengrep
 export interface Problema {
   regola: string;
   messaggio: string;
@@ -34,30 +34,30 @@ export interface FileDaControllare {
 export interface Richiesta {
   file: FileDaControllare[];
   risorse: string;         // cartella con le regole e aspx_to_cs.py
-  semgrep: string;         // comando di Semgrep
+  opengrep: string;         // comando di Opengrep
   gitleaks: string;        // comando di Gitleaks
   python: string;          // comando di Python
   regoleStandard: boolean; // usare anche le regole del registry di Semgrep
 }
 
-// Davanti al nome delle regole di Gitleaks, per distinguerle da quelle di Semgrep
+// Davanti al nome delle regole di Gitleaks, per distinguerle da quelle di Opengrep
 export const PREFISSO_SEGRETI = 'gitleaks-';
 
-// File piu' grandi di cosi' vengono saltati da Semgrep (stesso limite della pipeline)
+// File piu' grandi di cosi' vengono saltati da Opengrep (stesso limite della pipeline)
 const DIMENSIONE_MASSIMA = 1_000_000;
 
 export function troppoGrande(testo: string): boolean {
   return Buffer.byteLength(testo, 'utf8') > DIMENSIONE_MASSIMA;
 }
 
-// Pagine WebForms: contengono C# che Semgrep non sa leggere, vanno tradotte
+// Pagine WebForms: contengono C# che Opengrep non sa leggere, vanno tradotte
 const PAGINE_WEBFORMS = new Set(['.aspx', '.ascx', '.master', '.ashx', '.asmx']);
 
-// Raccolta mista di Semgrep per tanti linguaggi: si usa dove non c'e' una raccolta dedicata, o e' troppo piccola.
+// Raccolta mista di Opengrep per tanti linguaggi: si usa dove non c'e' una raccolta dedicata, o e' troppo piccola.
 // E' piu' lenta (circa 15 secondi), per questo non si usa per tutti
 const RACCOLTA_MISTA = 'p/default';
 
-// Regole standard di Semgrep da aggiungere alle nostre, secondo il tipo di file.
+// Regole standard di Opengrep da aggiungere alle nostre, secondo il tipo di file.
 // Lista vuota = si usano solo le nostre (il web.config non ha regole standard)
 const REGOLE_PER_TIPO: Record<string, string[]> = {
   // .NET
@@ -96,7 +96,7 @@ const REGOLE_PER_TIPO: Record<string, string[]> = {
   '.json': [RACCOLTA_MISTA]
 };
 
-// Tipi per cui Semgrep ha pochissime regole gratuite: zero segnalazioni qui NON vuol dire "file sicuro",
+// Tipi per cui Opengrep ha pochissime regole gratuite: zero segnalazioni qui NON vuol dire "file sicuro",
 // e l'estensione lo scrive nella barra in basso
 const POCHE_REGOLE = new Set([
   '.c', '.h', '.cpp', '.cc', '.cxx', '.hpp', '.hh', '.swift', '.sh', '.bash', '.clj', '.lua', '.html', '.htm', '.json'
@@ -108,18 +108,18 @@ function tipoDi(nomeFile: string): string {
   return nome === 'dockerfile' ? 'dockerfile' : path.extname(nome);
 }
 
-// Dice se Semgrep ha regole per un tipo di file. Per tutti gli altri (.env, .txt, .sql, ...) si cercano solo i segreti
-function perSemgrep(nomeFile: string): boolean {
+// Dice se Opengrep ha regole per un tipo di file. Per tutti gli altri (.env, .txt, .sql, ...) si cercano solo i segreti
+function perOpengrep(nomeFile: string): boolean {
   return tipoDi(nomeFile) in REGOLE_PER_TIPO;
 }
 
 // Gruppo dei file in cui si cercano solo i segreti. E' un controllo molto veloce
 export const SOLO_SEGRETI = 'solo segreti';
 
-// I file con le stesse regole standard formano un gruppo e si possono controllare insieme con un solo Semgrep.
+// I file con le stesse regole standard formano un gruppo e si possono controllare insieme con un solo Opengrep.
 // File di gruppi diversi no: ognuno prenderebbe anche le regole degli altri, e l'elenco cambierebbe al salvataggio
 export function gruppoDi(nomeFile: string): string {
-  return perSemgrep(nomeFile) ? REGOLE_PER_TIPO[tipoDi(nomeFile)].join() : SOLO_SEGRETI;
+  return perOpengrep(nomeFile) ? REGOLE_PER_TIPO[tipoDi(nomeFile)].join() : SOLO_SEGRETI;
 }
 
 // Pagine WebForms: servono anche a installazione.ts, perche' solo loro hanno bisogno di Python
@@ -137,10 +137,10 @@ export async function controlla(
 ): Promise<string> {
   const tipi = richiesta.file.map((file) => tipoDi(file.nome));
   const descrizione = richiesta.file.length === 1 ? richiesta.file[0].nome : `${richiesta.file.length} file`;
-  const usaSemgrep = perSemgrep(richiesta.file[0].nome);
-  let avviso = !usaSemgrep ? SOLO_SEGRETI : tipi.some((tipo) => POCHE_REGOLE.has(tipo)) ? 'poche regole' : '';
+  const usaOpengrep = perOpengrep(richiesta.file[0].nome);
+  let avviso = !usaOpengrep ? SOLO_SEGRETI : tipi.some((tipo) => POCHE_REGOLE.has(tipo)) ? 'poche regole' : '';
 
-  // Semgrep salterebbe i file troppo grandi senza dire niente, e sembrerebbero puliti: meglio un errore chiaro
+  // Opengrep salterebbe i file troppo grandi senza dire niente, e sembrerebbero puliti: meglio un errore chiaro
   if (richiesta.file.some((file) => troppoGrande(file.testo))) {
     throw new Error('file più grande di 1 MB: non viene controllato.');
   }
@@ -170,11 +170,11 @@ export async function controlla(
     const trovati = richiesta.file.map(() => new Map<string, Problema>());
     const minuti = richiesta.file.length === 1 ? 2 : 15;
     const eseguiGruppo = async (regole: string[]) => {
-      const uscita = await lancia(richiesta.semgrep, argomentiSemgrep(regole), temporanea, segnale, minuti);
-      const risposta = JSON.parse(uscita) as RispostaSemgrep;
+      const uscita = await lancia(richiesta.opengrep, argomentiOpengrep(regole), temporanea, segnale, minuti);
+      const risposta = JSON.parse(uscita) as RispostaOpengrep;
       // Errori parziali (codice non capito, regola troppo lenta): il resto e' valido, ma va detto
       if (risposta.errors.length > 0) {
-        registra(`${descrizione}: Semgrep non è riuscito a leggere tutto (${risposta.errors.length} avvisi)`);
+        registra(`${descrizione}: Opengrep non è riuscito a leggere tutto (${risposta.errors.length} avvisi)`);
       }
       for (const { numero, problema } of leggiRisultati(risposta)) {
         // Stessa regola sulla stessa riga = stesso problema: si tiene una volta sola
@@ -183,8 +183,8 @@ export async function controlla(
       alRisultato(trovati.map((problemi) => [...problemi.values()]));
     };
     const gruppi: Promise<void>[] = [];
-    if (usaSemgrep) {
-      gruppi.push(eseguiGruppo([path.join(richiesta.risorse, 'semgrep-rules')]));
+    if (usaOpengrep) {
+      gruppi.push(eseguiGruppo([path.join(richiesta.risorse, 'opengrep-rules')]));
     }
 
     // Gitleaks: cerca password, chiavi e token in tutti i file, di qualsiasi tipo. Basta l'originale:
@@ -200,7 +200,7 @@ export async function controlla(
     gruppi.push(cercaSegreti());
 
     // Le regole standard si scaricano da internet: se non c'e' rete si scrive nel registro e si va avanti
-    const standard = usaSemgrep ? REGOLE_PER_TIPO[tipi[0]] : [];
+    const standard = usaOpengrep ? REGOLE_PER_TIPO[tipi[0]] : [];
     if (standard.length > 0 && !richiesta.regoleStandard) {
       avviso = 'solo regole interne';    // spente nelle impostazioni
     } else if (standard.length > 0) {
@@ -227,15 +227,17 @@ export async function controlla(
   }
 }
 
-// Le opzioni di Semgrep: gli stessi limiti della pipeline (azure-pipelines.yml)
-function argomentiSemgrep(regole: string[]): string[] {
+// Le opzioni di Opengrep: gli stessi limiti della pipeline (azure-pipelines.yml)
+function argomentiOpengrep(regole: string[]): string[] {
   return [
     'scan',
     ...regole.flatMap((regola) => ['--config', regola]),
+    // segue un dato anche da un metodo all'altro dello stesso file, come nella pipeline
+    '--taint-intrafile',
+    // I normali link <a href="http://..."> sono quasi sempre falsi allarmi
+    '--exclude-rule', 'html.security.plaintext-http-link.plaintext-http-link',
     '--json',                         // risultati in un formato facile da leggere per un programma
     '--quiet',
-    '--metrics', 'off',               // non invia statistiche
-    '--disable-version-check',
     '--no-git-ignore',                // la cartella temporanea non e' un repo git
     '--timeout', '30',                // massimo 30 secondi per regola
     '--max-target-bytes', String(DIMENSIONE_MASSIMA),
@@ -243,8 +245,8 @@ function argomentiSemgrep(regole: string[]): string[] {
   ];
 }
 
-// La parte della risposta di Semgrep che ci interessa
-interface RispostaSemgrep {
+// La parte della risposta di Opengrep che ci interessa
+interface RispostaOpengrep {
   errors: unknown[];
   results: {
     check_id: string;
@@ -255,8 +257,8 @@ interface RispostaSemgrep {
   }[];
 }
 
-// Trasforma la risposta di Semgrep nel nostro elenco di problemi, ognuno col numero del suo file
-function leggiRisultati(risposta: RispostaSemgrep): { numero: number; problema: Problema }[] {
+// Trasforma la risposta di Opengrep nel nostro elenco di problemi, ognuno col numero del suo file
+function leggiRisultati(risposta: RispostaOpengrep): { numero: number; problema: Problema }[] {
   return risposta.results.map((risultato) => {
     // Il percorso e' del tipo originale/0/Pagina.aspx oppure tradotto/0/Pagina.aspx.cs
     const [cartella, numero] = risultato.path.replace(/^\.[\\/]/, '').split(/[\\/]/);

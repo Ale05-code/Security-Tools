@@ -274,7 +274,7 @@ namespace SecurityTools
 
         public string Testo(int numero) => _testo.Substring(_righe[numero].Inizio, _righe[numero].Lunghezza);
 
-        // Da righe e colonne di Semgrep (che partono da 1) alla zona da sottolineare: posizione nel testo e lunghezza
+        // Da righe e colonne di Opengrep (che partono da 1) alla zona da sottolineare: posizione nel testo e lunghezza
         public (int Inizio, int Lunghezza) Zona(Problema problema)
         {
             // Il limite serve solo per sicurezza, se la riga non esistesse
