@@ -17,7 +17,7 @@ Servono **tutti e tre** i programmi. Se ne manca uno l'estensione avvisa e mostr
 | Programma | Come si installa | Verifica |
 |---|---|---|
 | Python 3 | [python.org](https://www.python.org/downloads/). Su Windows spunta *Add Python to PATH* | `python --version` |
-| Opengrep | `curl -sSL -o ~/.local/bin/opengrep https://github.com/opengrep/opengrep/releases/download/v2.2.0/opengrep_linux_x86 && chmod +x ~/.local/bin/opengrep` (Windows: [zip](https://github.com/opengrep/opengrep/releases/download/v2.2.0/opengrep_windows_x86.zip), da aggiungere al PATH) | `opengrep --version` |
+| Opengrep | vedi [Installare Opengrep](#installare-opengrep) | `opengrep --version` |
 | Gitleaks (8.19 o successiva) | Windows: `winget install Gitleaks.Gitleaks`. Mac: `brew install gitleaks`. Linux: comando qui sotto | `gitleaks version` |
 
 Su Linux non usare `apt`, la versione è troppo vecchia. Si scarica quella ufficiale:
@@ -30,6 +30,37 @@ curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleak
 Non serve nessun account. Opengrep scarica solo le regole standard pubbliche di Semgrep, le stesse della pipeline.
 
 Alla fine riavvia VS Code.
+
+## Installare Opengrep
+
+**Windows:**
+
+1. Scarica [opengrep_windows_x86.zip](https://github.com/opengrep/opengrep/releases/download/v2.2.0/opengrep_windows_x86.zip).
+2. Estrai **tutto** in una cartella, per esempio `C:\Strumenti\opengrep`: `opengrep.exe` e le DLL devono stare insieme.
+3. Cerca **Modifica le variabili di ambiente per l'account** nel menu Start, apri `Path`, premi **Nuovo** e scrivi la cartella.
+4. Apri un terminale nuovo e controlla con `opengrep --version`.
+
+**Mac** (Apple Silicon, cioè M1 e successivi):
+
+```bash
+curl -fsSL -o opengrep https://github.com/opengrep/opengrep/releases/download/v2.2.0/opengrep_osx_arm64
+chmod +x opengrep
+sudo mkdir -p /usr/local/bin && sudo mv opengrep /usr/local/bin/
+opengrep --version
+```
+
+Sui Mac con processore Intel il file da scaricare è `opengrep_osx_x86`.
+
+**Linux:**
+
+```bash
+mkdir -p ~/.local/bin
+curl -fsSL -o ~/.local/bin/opengrep https://github.com/opengrep/opengrep/releases/download/v2.2.0/opengrep_linux_x86
+chmod +x ~/.local/bin/opengrep
+opengrep --version
+```
+
+Poi chiudi e riapri VS Code. Se non lo trova ancora, scrivi il percorso completo in `securityTools.percorsoOpengrep`.
 
 ## Come si installa
 

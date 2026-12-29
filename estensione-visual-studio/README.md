@@ -18,6 +18,15 @@ Servono **tutti e tre** i programmi. Se ne manca uno l'estensione avvisa e mostr
 
 Non serve nessun account. Opengrep scarica solo le regole standard pubbliche di Semgrep, le stesse della pipeline.
 
+### Installare Opengrep
+
+1. Scarica [opengrep_windows_x86.zip](https://github.com/opengrep/opengrep/releases/download/v2.2.0/opengrep_windows_x86.zip).
+2. Estrai **tutto** in una cartella, per esempio `C:\Strumenti\opengrep`: `opengrep.exe` e le DLL devono stare insieme.
+3. Cerca **Modifica le variabili di ambiente per l'account** nel menu Start, apri `Path`, premi **Nuovo** e scrivi la cartella.
+4. Apri un terminale nuovo e controlla con `opengrep --version`.
+
+Poi chiudi e riapri Visual Studio. Visual Studio esiste solo per Windows: per Mac e Linux c'è l'[estensione per VS Code](../estensione-vs-code/README.md#installare-opengrep).
+
 ## Come si installa
 
 Serve il file `security-tools-visual-studio-0.5.0.vsix`. **Non è tra i file del progetto:** lo crea GitHub e si scarica dalla scheda **Actions** del repo, come spiegato in [Come si crea il pacchetto](#come-si-crea-il-pacchetto). Chi l'ha già ricevuto può partire da qui:
