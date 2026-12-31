@@ -29,7 +29,7 @@ Poi chiudi e riapri Visual Studio. Visual Studio esiste solo per Windows: per Ma
 
 ## Come si installa
 
-Serve il file `security-tools-visual-studio-0.5.0.vsix`. **Non è tra i file del progetto:** lo crea GitHub e si scarica dalla scheda **Actions** del repo, come spiegato in [Come si crea il pacchetto](#come-si-crea-il-pacchetto). Chi l'ha già ricevuto può partire da qui:
+Serve il file `security-tools-visual-studio-0.5.1.vsix`. **Non è tra i file del progetto:** lo crea GitHub e si scarica dalla scheda **Actions** del repo, come spiegato in [Come si crea il pacchetto](#come-si-crea-il-pacchetto). Chi l'ha già ricevuto può partire da qui:
 
 1. Chiudi Visual Studio.
 2. Fai doppio clic sul file `.vsix` e conferma.
@@ -114,7 +114,7 @@ A chi deve usare l'estensione si dà **solo il `.vsix`**. Gli altri due servono 
 
 ### Fare una versione nuova
 
-Il numero, per esempio `0.5.0`, va cambiato in tre punti: `source.extension.vsixmanifest`, il `.csproj` e `src/Estensione.cs`.
+Il numero, per esempio `0.5.1`, va cambiato in tre punti: `source.extension.vsixmanifest`, il `.csproj` e `src/Estensione.cs`.
 
 ## Come è fatta
 

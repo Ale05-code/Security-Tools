@@ -33,6 +33,9 @@ namespace SecurityTools
         // Oltre questo numero di file si chiede conferma prima di partire
         private const int TantiFile = 200;
 
+        // Ogni quanti millisecondi si guarda se qualche file dell'elenco e' stato eliminato
+        private const int AttesaEliminati = 2000;
+
         private const string MostraElencoTesto = "Mostra elenco";
 
         private static Archivio Archivio => Stato.Archivio;
@@ -325,6 +328,34 @@ namespace SecurityTools
             _giaAvvisate.Remove(percorso);
             Stato.Fasi.Togli(percorso);
         }
+
+        // Toglie dall'elenco i file eliminati o rinominati, da Visual Studio o da fuori (Esplora file, git...):
+        // le vecchie segnalazioni non portano piu' da nessuna parte. Continua finche' Visual Studio e' aperto
+        public void TogliEliminati() => Parti(async () =>
+        {
+            var fine = _pacchetto.DisposalToken;
+            while (true)
+            {
+                await Task.Delay(AttesaEliminati, fine);
+                // Si guarda a parte, per non rallentare Visual Studio. Due volte, perche' alcuni programmi
+                // per salvare cancellano il file e lo ricreano subito dopo
+                var spariti = await Task.Run(() => Archivio.Spariti(), fine);
+                if (spariti.Count == 0)
+                {
+                    continue;
+                }
+                await Task.Delay(300, fine);
+                spariti = await Task.Run(() => spariti.Where(percorso => !File.Exists(percorso)).ToList(), fine);
+                await _pacchetto.JoinableTaskFactory.SwitchToMainThreadAsync(fine);
+                foreach (var percorso in spariti)
+                {
+                    FermaFile(percorso);
+                    _giaAvvisate.Remove(percorso);
+                    Stato.Fasi.Togli(percorso);
+                }
+                Archivio.Togli(spariti);
+            }
+        });
 
 
         // CONTROLLO DI TANTI FILE INSIEME (una cartella, la soluzione o i file modificati)

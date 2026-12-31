@@ -2,7 +2,7 @@
 <!-- La carta d'identita' dell'estensione: nome, versione e su quali Visual Studio si installa -->
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
   <Metadata>
-    <Identity Id="SecurityTools.VisualStudio.6f1d2a0e-6f0b-4b0e-9d0b-3c8a7b1e5f42" Version="0.5.0" Language="it-IT" Publisher="Ale05-code" />
+    <Identity Id="SecurityTools.VisualStudio.6f1d2a0e-6f0b-4b0e-9d0b-3c8a7b1e5f42" Version="0.5.1" Language="it-IT" Publisher="Ale05-code" />
     <DisplayName>Security Tools</DisplayName>
     <Description>Segnala vulnerabilità e password nel codice mentre lo scrivi, anche nelle pagine ASP.NET WebForms (.aspx)</Description>
     <License>LICENSE.txt</License>

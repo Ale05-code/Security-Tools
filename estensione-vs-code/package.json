@@ -2,7 +2,7 @@
   "name": "security-tools",
   "displayName": "Security Tools",
   "description": "Segnala vulnerabilità e password nel codice mentre lo scrivi, anche nelle pagine ASP.NET WebForms (.aspx)",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "publisher": "Ale05-code",
   "author": {
     "name": "Ale05-code"

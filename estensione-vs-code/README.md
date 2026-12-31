@@ -68,7 +68,7 @@ Poi chiudi e riapri VS Code. Se non lo trova ancora, scrivi il percorso completo
 2. Menu `...` in alto, poi **Install from VSIX...**
 3. Scegli il file `.vsix`.
 
-Oppure da terminale: `code --install-extension security-tools-0.5.0.vsix`
+Oppure da terminale: `code --install-extension security-tools-0.5.1.vsix`
 
 ## Come si usa
 
@@ -291,7 +291,7 @@ Si lanciano tutti dalla cartella `estensione-vs-code`.
 | `npm run compile` | copia le regole, compila `src/` in `out/`, controlla le schede | dopo una modifica |
 | `npm run watch` | ricompila da solo a ogni salvataggio dei `.ts` (non ricopia le regole) | mentre si lavora al codice |
 | `npm run pacchetto` | crea il pacchetto `.vsix` (compila da solo) | per installarla o distribuirla |
-| `code --install-extension security-tools-0.5.0.vsix` | installa il pacchetto | alla fine |
+| `code --install-extension security-tools-0.5.1.vsix` | installa il pacchetto | alla fine |
 | `code --uninstall-extension Ale05-code.security-tools` | la toglie | se non serve più |
 
 ## Provarla con F5

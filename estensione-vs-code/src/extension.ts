@@ -13,7 +13,7 @@
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { Archivio, Segnalazione, testoNascoste } from './archivio';
+import { Archivio, esiste, Segnalazione, testoNascoste } from './archivio';
 import { Azioni } from './azioni';
 import { Barra } from './barra';
 import { controlla, FileDaControllare, Gravita, gruppoDi, Problema, SOLO_SEGRETI, troppoGrande } from './controllo';
@@ -35,6 +35,9 @@ const TANTI_FILE = 200;
 
 // Quanto aspettare prima di controllare un file appena aperto: chi sfoglia i file non ne fa partire dieci
 const ATTESA_APERTURA = 1000;
+
+// Quanto aspettare prima di togliere i file eliminati: alcuni programmi, per salvare, cancellano il file e lo ricreano
+const ATTESA_ELIMINATI = 300;
 
 // Il pulsante degli avvisi in basso a destra. VS Code non rende cliccabile l'avviso intero
 const MOSTRA_ELENCO = 'Mostra elenco';
@@ -183,7 +186,16 @@ export function activate(context: vscode.ExtensionContext) {
       if (interruttore.signal.aborted) {
         return;
       }
-      if (superato) {
+      if (!await esiste(uri)) {
+        // File eliminato durante il controllo: i risultati non servono piu'
+        archivio.togli(uri);
+        giaAvvisate.delete(chiave);
+        if (inCorso.get(chiave) === interruttore) {
+          barra.segna(uri);
+        }
+      } else if (interruttore.signal.aborted) {
+        return;
+      } else if (superato) {
         barra.segna(uri, { fase: 'superato' });
         registro.appendLine(`${nomeFile}: modificato durante il controllo, risultato scartato`);
       } else {
@@ -330,7 +342,15 @@ export function activate(context: vscode.ExtensionContext) {
           if (segnale.aborted) {
             break;
           }
+          const presenti = await Promise.all(letti.map(({ uri }) => esiste(uri)));
+          if (segnale.aborted) {
+            break;
+          }
           for (const [numero, { uri, testo }] of letti.entries()) {
+            if (!presenti[numero]) {
+              registro.appendLine(`${uri.fsPath}: eliminato durante il controllo, risultato scartato`);
+              continue;
+            }
             // Se intanto il file e' stato modificato nell'editor le righe non corrispondono: si salta
             const aperto = vscode.workspace.textDocuments.find((documento) => documento.uri.toString() === uri.toString());
             if (aperto && aperto.getText() !== testo) {
@@ -548,7 +568,28 @@ export function activate(context: vscode.ExtensionContext) {
     }
   };
 
+  // Toglie dall'elenco i file eliminati. Se ne spariscono tanti insieme (una cartella, un cambio di ramo in git)
+  // si aspetta che abbiano finito e si guarda una volta sola
+  let attesaEliminati: NodeJS.Timeout | undefined;
+  const togliEliminati = () => {
+    clearTimeout(attesaEliminati);
+    attesaEliminati = setTimeout(async () => {
+      for (const uri of await archivio.togliSpariti()) {
+        ferma(uri);
+        giaAvvisate.delete(uri.toString());
+        barra.segna(uri);
+      }
+    }, ATTESA_ELIMINATI);
+  };
+  // Avvisa di ogni file eliminato nel progetto, anche dal terminale, da git o da un altro programma.
+  // I tre valori: non interessano i file creati (true) ne' quelli modificati (true), solo gli eliminati (false)
+  const guardiano = vscode.workspace.createFileSystemWatcher('**/*', true, true, false);
+
   const eventi = [
+    guardiano,
+    guardiano.onDidDelete(togliEliminati),
+    // Il guardiano non vede i file fuori dal progetto: si ricontrolla quando si torna su VS Code
+    vscode.window.onDidChangeWindowState(({ focused }) => { if (focused) { togliEliminati(); } }),
     archivio.quandoCambia(aggiornaVista),
     vscode.window.onDidChangeActiveTextEditor(alCambioFile),
 
@@ -579,7 +620,7 @@ export function activate(context: vscode.ExtensionContext) {
       }
     }),
 
-    // File cancellati o rinominati: le vecchie segnalazioni non portano piu' da nessuna parte
+    // File cancellati o rinominati da dentro VS Code: si tolgono subito. Le vecchie segnalazioni non portano piu' da nessuna parte
     vscode.workspace.onDidDeleteFiles(({ files }) => files.forEach((uri) => archivio.togliPercorso(uri))),
     vscode.workspace.onDidRenameFiles(({ files }) => files.forEach(({ oldUri }) => archivio.togliPercorso(oldUri))),
 
@@ -603,6 +644,7 @@ export function activate(context: vscode.ExtensionContext) {
     {
       dispose: () => {
         clearTimeout(attesa);
+        clearTimeout(attesaEliminati);
         inCorso.forEach((interruttore) => interruttore.abort());
         controlloGrande?.abort();
       }

@@ -5,6 +5,7 @@
 // rimostrare subito, senza rifare il controllo.
 
 import { createHash } from 'node:crypto';
+import * as fs from 'node:fs/promises';
 import * as vscode from 'vscode';
 import { Gravita, Problema } from './controllo';
 
@@ -91,6 +92,22 @@ export class Archivio {
         this.togli(voce.uri);
       }
     }
+  }
+
+  // Dimentica i file che sul disco non ci sono piu', comunque siano stati eliminati. Restituisce quali erano
+  async togliSpariti(): Promise<vscode.Uri[]> {
+    const voci = [...this.file.entries()];
+    const presenti = await Promise.all(voci.map(([, { uri }]) => esiste(uri)));
+    // Se intanto il file e' stato ricontrollato, la voce e' un'altra: quella non si tocca
+    const spariti = voci.filter(([chiave, voce], numero) => !presenti[numero] && this.file.get(chiave) === voce);
+    for (const [chiave, { uri }] of spariti) {
+      this.file.delete(chiave);
+      this.sottolineature.delete(uri);
+    }
+    if (spariti.length > 0) {
+      this.cambiato.fire();
+    }
+    return spariti.map(([, { uri }]) => uri);
   }
 
   // Dimentica tutto (ma non le segnalazioni ignorate)
@@ -207,6 +224,16 @@ export class Archivio {
 
 
 // FUNZIONI DI APPOGGIO
+
+// false solo se il file manca davvero: se non si riesce a leggerlo per altri motivi, le segnalazioni restano
+export async function esiste(uri: vscode.Uri): Promise<boolean> {
+  try {
+    await fs.stat(uri.fsPath);
+    return true;
+  } catch (errore) {
+    return !['ENOENT', 'ENOTDIR'].includes((errore as NodeJS.ErrnoException).code ?? '');
+  }
+}
 
 // "1 nascosta", "3 nascoste", oppure niente se sono zero
 export function testoNascoste(quante: number): string {

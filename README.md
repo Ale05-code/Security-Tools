@@ -82,7 +82,7 @@ Sul PC servono **Python 3**, **Opengrep** e **Gitleaks**. Per creare il pacchett
 cd estensione-vs-code
 npm install
 npm run pacchetto
-code --install-extension security-tools-0.5.0.vsix
+code --install-extension security-tools-0.5.1.vsix
 ```
 
 Poi si apre un progetto e si salva un file, oppure si clicca la **S a forma di scudo** nella barra a sinistra. Tutti i dettagli sono nel [README dell'estensione](estensione-vs-code/README.md).

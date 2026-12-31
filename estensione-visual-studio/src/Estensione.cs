@@ -28,7 +28,7 @@ namespace SecurityTools
     // ShellInitialized + BackgroundLoad = si accende da sola all'avvio, ma senza rallentarlo
     [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
     [Guid(Comandi.Pacchetto)]
-    [InstalledProductRegistration("Security Tools", "Segnala vulnerabilità e password nel codice mentre lo scrivi", "0.5.0")]
+    [InstalledProductRegistration("Security Tools", "Segnala vulnerabilità e password nel codice mentre lo scrivi", "0.5.1")]
     [ProvideAutoLoad(VSConstants.UICONTEXT.ShellInitialized_string, PackageAutoLoadFlags.BackgroundLoad)]
     [ProvideMenuResource("Menus.ctmenu", 1)]
     [ProvideOptionPage(typeof(Opzioni), "Security Tools", "Generale", 0, 0, true)]
@@ -96,6 +96,7 @@ namespace SecurityTools
                 _controllore.MostraPannello();
             }
             _controllore.VerificaAllAvvio();
+            _controllore.TogliEliminati();
         }
 
 
@@ -165,7 +166,6 @@ namespace SecurityTools
         public int OnAfterSave(uint numero)
         {
             ThreadHelper.ThrowIfNotOnUIThread();
-            Stato.Archivio.TogliSpariti();
             var percorso = _documenti.GetDocumentInfo(numero).Moniker;
             if (_controllore.Opzioni.ControllaAlSalvataggio && File.Exists(percorso)
                 && (FileAperti.Trova(percorso) != null || Controllo.GruppoDi(percorso) != Controllo.SoloSegreti))

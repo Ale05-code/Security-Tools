@@ -108,12 +108,13 @@ namespace SecurityTools
             }
         }
 
-        // Dimentica i file cancellati o rinominati: le vecchie segnalazioni non portano piu' da nessuna parte
-        public void TogliSpariti()
+        // I file controllati che sul disco non ci sono piu'. Si puo' chiamare da qualsiasi thread
+        public List<string> Spariti() => _file.Keys.Where(percorso => !File.Exists(percorso)).ToList();
+
+        // Dimentica piu' file insieme, avvisando una volta sola
+        public void Togli(List<string> percorsi)
         {
-            var spariti = _file.Keys.Where(percorso => !File.Exists(percorso)).ToList();
-            spariti.ForEach(percorso => _file.TryRemove(percorso, out _));
-            if (spariti.Count > 0)
+            if (percorsi.Count(percorso => _file.TryRemove(percorso, out _)) > 0)
             {
                 Cambiato?.Invoke();
             }
